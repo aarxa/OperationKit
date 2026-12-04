@@ -53,6 +53,7 @@ interface FakePr {
   alerts: { sev: string; path: string; cls?: string[]; rule?: string }[] | Error
   resultChecks: string[]
   threads: { id: string; isResolved: boolean; path: string; login: string; type: string }[]
+  labels?: string[]
 }
 interface FakeRun { id: number; name: string; event: string; status: string; conclusion: string | null; run_attempt: number }
 const fake: {
@@ -86,6 +87,7 @@ async function fakeExec(file: string, args: string[]): Promise<string> {
       number: Number(args[2]), url: `https://github.com/${repo}/pull/${args[2]}`, title: p.title, body: p.body, state: p.state,
       mergeStateStatus: p.mergeStateStatus, headRefOid: p.headSha, headRefName: p.headRef, baseRefName: 'main', isDraft: p.draft,
       isCrossRepository: p.fork, statusCheckRollup: p.rollup, commits: p.commits.map(h => ({ messageHeadline: h, messageBody: '' })),
+      labels: (p.labels ?? []).map(name => ({ name })),
     })
   }
   if (args[0] === 'pr' && args[1] === 'merge') {
@@ -423,6 +425,15 @@ describe('2. merge by repo and number', () => {
     expect((await merge(PRIVATE, 24)).code).toBe('pr_draft')
     expect((await merge(PUBLIC, 25)).code).toBe('fork_pr')
     expect((await refresh(PUBLIC, 25)).code).toBe('fork_pr')
+    expect(writes()).toHaveLength(0)
+  })
+
+  it('obj 902197: a PR labelled hold / do-not-merge is never merged or touched', async () => {
+    pr(PRIVATE, 60, { labels: ['hold'] })
+    pr(PRIVATE, 61, { labels: ['do-not-merge'], mergeStateStatus: 'BEHIND' })
+    expect((await merge(PRIVATE, 60)).code).toBe('pr_on_hold')
+    expect((await merge(PRIVATE, 61)).code).toBe('pr_on_hold')
+    expect((await refresh(PRIVATE, 61)).code).toBe('pr_on_hold')
     expect(writes()).toHaveLength(0)
   })
 

@@ -13,6 +13,7 @@
  * Additive: new tables only. Nothing here changes an existing table.
  */
 import type Database from 'better-sqlite3'
+import { initDecisionChangesSchema } from './decision-changes.js'
 
 export function initDecisionSchema(db: Database.Database): void {
   db.exec(`
@@ -74,4 +75,6 @@ export function initDecisionSchema(db: Database.Database): void {
   add('delivered_claimed_by', 'INTEGER')
   add('delivered_claimed_at', 'TEXT')
   db.exec('CREATE INDEX IF NOT EXISTS idx_decisions_delivered ON decisions(delivered_to, delivered_consumed_at)')
+  // obj 902190 — an append-only change feed for the event log (triggers on this table).
+  initDecisionChangesSchema(db)
 }

@@ -8,6 +8,7 @@ import { HostCronJobs } from './jobs/HostCronJobs'
 import { QueueAutostartPanel } from './settings/QueueAutostartPanel'
 import { DeployWaitingPanel } from './settings/DeployWaitingPanel'
 import { KnowledgeIndexPanel } from './jobs/KnowledgeIndexPanel'
+import { MemoryHealthPanel } from './jobs/MemoryHealthPanel'
 import { useAuth } from '../context/AuthContext'
 import { ExecutionsPanel, type ExecutionsTarget } from './jobs/ExecutionsPanel'
 import { WorkflowsPanel, RunStatusBadge } from './jobs/WorkflowsPanel'
@@ -645,6 +646,9 @@ export function JobsBoard(_props: JobsBoardProps) {
 
       {/* ── Knowledge index for hybrid search (embedding backfill / re-embed jobs). Admin API. ── */}
       {kindFilter !== 'flow' && isAdmin && <KnowledgeIndexPanel />}
+
+      {/* ── Memory log health (obj 902191): event-log counts and freshness. Counts only, read-only. ── */}
+      {kindFilter !== 'flow' && isAdmin && <MemoryHealthPanel />}
 
       {/* ── Outcome lanes — Running / Needs Review / Complete. ── */}
       {LANE_ORDER.map(lane => {

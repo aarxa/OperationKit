@@ -670,3 +670,15 @@ describe('P. brokered Google tools: mail and calendar reach the card session onl
     expect(draft).not.toContain(UNTRUSTED_OPEN)
   })
 })
+
+describe('Q. event-log memory results reach a model only inside a frame (obj 902183, boundary 20)', () => {
+  it('a hostile event body is sealed in one memory-log frame and the scanner logs it', async () => {
+    const { frameMemoryResult } = await import('./memory-log/search.js')
+    const before = injectionRows().length
+    const framed = frameMemoryResult('ws-a', 'memory_search', { hits: [{ ref: 'ev 1', snippet: HOSTILE, cite: '[src: ev 1 · 2026-12-01 10:00Z]' }] }, { objectiveId: stranger, reader: 'card:1' })
+    expectSingleSealedFrame(framed)
+    expect(framed.split('\n')[0]).toBe(`${UNTRUSTED_OPEN} source="memory-log" scope="ws-a" from="memory_search">>>`)
+    const rows = injectionRows().slice(before)
+    expect(rows.some(r => r.metadata.boundary === 'memory-log')).toBe(true)
+  })
+})

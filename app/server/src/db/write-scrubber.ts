@@ -45,6 +45,9 @@ export const SCRUBBED_TABLES = [
   // and the model's answers, so a key echoed or pasted into either is redacted.
   'decisions',
   'decision_messages',
+  // obj 902184: an unsorted call waiting for a workspace holds transcript text
+  // (already redacted by the event-log redactor; this is the second boundary).
+  'memory_call_inbox',
   // obj 901764: a proposed breakdown and a standing rule are bot/person-written text.
   'outcome_proposals',
   'outcome_rules',

@@ -1,0 +1,11 @@
+{
+  "public_id": "sc_fixture0001",
+  "status": "ready",
+  "language": "en",
+  "duration_ms": 95000,
+  "sentences": [
+    { "text": "This week the hangar checklist moves into the dashboard.", "start": 0.4, "end": 4.2 },
+    { "text": "Step one is the windsock calibration log.", "start": 4.5, "end": 8.0 },
+    { "text": "Step two is the quarterly tarmac inspection.", "start": 61.0, "end": 66.5 }
+  ]
+}

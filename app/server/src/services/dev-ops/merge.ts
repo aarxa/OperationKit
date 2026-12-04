@@ -66,6 +66,7 @@ import {
 import { ciGreenForMerge, loadReservedPrs, reservedPrMatch, type CiGreenResult, type ReservedPr } from '../grant-merge.js'
 import { isMoneyPath } from '../merge-lane.js'
 import { isProductionIssueCard } from '../../lib/production-issue.js'
+import { holdLabelOf, holdMessage, MERGE_READ_FIELDS } from '../../lib/pr-hold.js'
 import { writeDevOpsAudit } from './audit.js'
 import { mergeShaAfterMerge } from './end-state.js'
 import { DEV_OPS_BOT_SLUG, getDevOpsSwitch } from './switch.js'
@@ -86,6 +87,7 @@ export type DevMergeCode =
   | 'card_cancelled'
   | 'review_failed'
   | 'pr_not_open'
+  | 'pr_on_hold'
   | 'ci_not_green'
   | 'pr_not_mergeable'
   | 'pr_state_unreadable'
@@ -186,6 +188,8 @@ export interface PrRead {
   state: string
   mergeState: string
   ci: CiGreenResult
+  /** obj 902197: a hold label on the PR (pr-hold.ts), or null. */
+  hold: string | null
 }
 
 /** One read of the PR: head, base, state, mergeability and strict CI. Throws on a GitHub error. */
@@ -193,8 +197,8 @@ export async function readPr(exec: ExecFn, repo: string, prNumber: number): Prom
   const pr = await fetchPrCheckState(repo, prNumber, exec)
   const required = await fetchRequiredChecks(repo, pr.baseRef, exec)
   const ci = ciGreenForMerge(required, pr.rollup)
-  const raw = await exec('gh', ['pr', 'view', String(prNumber), '--repo', repo, '--json', 'state,mergeStateStatus'])
-  const j = JSON.parse(raw) as { state?: string; mergeStateStatus?: string }
+  const raw = await exec('gh', ['pr', 'view', String(prNumber), '--repo', repo, '--json', MERGE_READ_FIELDS])
+  const j = JSON.parse(raw) as { state?: string; mergeStateStatus?: string; labels?: unknown }
   return {
     url: pr.url,
     headSha: typeof pr.headSha === 'string' ? pr.headSha.trim() : '',
@@ -202,6 +206,7 @@ export async function readPr(exec: ExecFn, repo: string, prNumber: number): Prom
     state: String(j.state ?? '').toUpperCase(),
     mergeState: String(j.mergeStateStatus ?? '').toUpperCase(),
     ci,
+    hold: holdLabelOf(j.labels),
   }
 }
 
@@ -337,6 +342,7 @@ export async function devMerge(card: DevMergeCard, actor: DevActor, deps: DevMer
     return audit({ ok: true, code: 'already_merged', ...(mergedSha ? { merge_sha: mergedSha } : {}), message: `PR #${prNumber} on ${repo} is already merged${mergedSha ? ` as ${mergedSha.slice(0, 12)}` : ''}. ${NOT_LIVE_YET}${done.ok ? ` Card #${card.id} is done.` : ` The card could not be marked done: ${done.error}.`}`, card_done: done.ok, ...withPr })
   }
   if (pr.state && pr.state !== 'OPEN') return audit(no('pr_not_open', `PR #${prNumber} on ${repo} is ${pr.state.toLowerCase()}, not open. Nothing was merged.`, withPr))
+  if (pr.hold) return audit(no('pr_on_hold', holdMessage(prNumber, repo, pr.hold), withPr))
   if (!SHA_RE.test(pr.headSha)) {
     return audit(no('head_sha_unreadable', `GitHub did not return a readable head commit for PR #${prNumber}, so nothing can be pinned. Nothing was merged.`, withPr))
   }
@@ -598,6 +604,7 @@ async function processHead(
       return finish('merged', `PR #${row.pr_number} was already merged${done.ok ? '; card done' : ''}.`, 'already_merged')
     }
     if (pr.state && pr.state !== 'OPEN') return finish('failed', `PR #${row.pr_number} is ${pr.state.toLowerCase()}; nothing was merged.`, 'pr_not_open')
+    if (pr.hold) return finish('failed', holdMessage(row.pr_number, row.repo, pr.hold), 'pr_on_hold')
     if (!SHA_RE.test(pr.headSha)) return wait('head commit unreadable this pass')
 
     if (row.stage === 'queued') {

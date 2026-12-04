@@ -480,6 +480,46 @@
       "how": "On the Context page, press Set up."
     },
     {
+      "path": "/knowledge/calls",
+      "title": "Calls",
+      "click_path": [
+        "Context"
+      ],
+      "audience": "everyone",
+      "tabs": [],
+      "panels": [
+        {
+          "name": "Add a transcript",
+          "trail": [],
+          "audience": "everyone",
+          "settings": [
+            "Transcript file",
+            "Title",
+            "When it started"
+          ]
+        },
+        {
+          "name": "Recent calls",
+          "trail": [],
+          "audience": "everyone"
+        },
+        {
+          "name": "Intake tokens",
+          "trail": [],
+          "audience": "admin",
+          "settings": [
+            "Name"
+          ]
+        },
+        {
+          "name": "Calls waiting for a workspace",
+          "trail": [],
+          "audience": "admin"
+        }
+      ],
+      "how": "On the Context page, press Calls. Intake tokens and calls waiting for a workspace show for admins."
+    },
+    {
       "path": "/jobs",
       "title": "Workflows",
       "click_path": [
@@ -590,6 +630,23 @@
           "name": "Knowledge index (semantic search)",
           "trail": [
             "Runs"
+          ],
+          "audience": "admin"
+        },
+        {
+          "name": "Memory log health",
+          "trail": [
+            "Runs"
+          ],
+          "audience": "admin"
+        },
+        {
+          "name": "Ingest and backfill",
+          "trail": [
+            "Runs"
+          ],
+          "under": [
+            "Memory log health"
           ],
           "audience": "admin"
         }

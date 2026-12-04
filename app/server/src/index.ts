@@ -27,6 +27,8 @@ import feedRouter from './routes/feed.js'
 import shellRouter from './routes/shell.js'
 import docsRouter from './routes/docs.js'
 import filesRouter from './routes/files.js'
+import memoryRouter from './routes/memory.js'
+import memoryCallsRouter from './routes/memory-calls.js'
 import cardBrowserSessionRouter from './routes/card-browser-session.js'
 import secretsBrokerRouter from './routes/secrets-broker.js'
 import sessionBrokerRouter from './routes/session-broker.js'
@@ -120,6 +122,7 @@ import { startFollowupDelivery } from './services/agent-chat/followup-wake.js'
 import { startDevOpsTicks } from './services/dev-ops/tick.js'
 import { startOpenLoopsDigestHook } from './services/agent-chat/open-loops-hook.js'
 import { startChatDeployReconciler } from './services/agent-chat/chat-deploy-report.js'
+import { startMemoryIngest } from './services/memory-log/ingest/tick.js'
 
 import { startStandingMergeSweeper } from './services/standing-merge.js'
 import { startHighAgencySupervisor } from './services/high-agency-supervisor-scheduler.js'
@@ -291,6 +294,8 @@ app.use('/api/costs', costsRouter)  // /api/costs/summary, /daily, /by-objective
 app.use('/api', feedRouter)  // /api/projects/:project/feed, /api/feed/all
 app.use('/api/docs', docsRouter)  // /api/docs/tree, /api/docs/file
 app.use('/api/files', filesRouter)  // read-only workspace-scoped search/stat/download of non-markdown files (obj 715485)
+app.use('/api/memory', memoryCallsRouter)  // call intake for the event log: mci_ token or a member in the browser; Granola/Supercut/phone/upload (obj 902184; writes off until settings.memory_call_ingest_enabled='1')
+app.use('/api/memory', memoryRouter)  // read-only event-log search: FTS + read + constrained SQL, workspace from the caller (obj 902183; off until settings.memory_tools_enabled='1')
 app.use('/api/card-browser', cardBrowserSessionRouter)  // POST /session: a card's browser gets a short-lived, read-only sign-in to the public site (CC_SESSION_TOKEN only; obj 901106)
 app.use('/api/secrets-broker', secretsBrokerRouter)  // use-without-reveal: list secret names + host-allowlisted HTTPS proxy (obj 715532)
 app.use('/api/session-broker', sessionBrokerRouter)  // card sessions reach GitHub / Google / workspace MCP without holding the credential (obj 901743)
@@ -587,6 +592,10 @@ if (scratchVerdict.scratch) {
   // settle it (live / rolled back / failed) and post the outcome into the same
   // chat thread, plus a card line on each card it made live. Host only.
   startChatDeployReconciler()
+  // Event-log ingest (obj 902181, docs/design/EVENT-LOG-MEMORY.md §5): tails the
+  // board, audit, run, transcript and chat tables into the append-only memory
+  // files every 15s. Host only. OFF until settings.memory_log_enabled = '1'.
+  startMemoryIngest()
 
   // Standing merge (obj 901388): a bot's own passed PR is merged under the owner's
   // merge grant without being asked, ONLY when that grant has "Merge without asking

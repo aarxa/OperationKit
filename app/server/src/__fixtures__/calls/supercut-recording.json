@@ -1,0 +1,15 @@
+{
+  "public_id": "sc_fixture0001",
+  "link": "https://app.supercut.ai/v/sc_fixture0001",
+  "title": "Weekly ops walkthrough: hangar checklist",
+  "status": "ready",
+  "duration_ms": 95000,
+  "created_at": "2026-12-01T10:00:00.000Z",
+  "owner": { "public_id": "usr_fixture", "name": "Riley Ops", "avatar_url": null },
+  "analytics": { "visits": { "total": 1, "unique": 1 }, "plays": { "total": 1, "unique": 1 } },
+  "summary": "A walkthrough of the hangar checklist.",
+  "chapters": [{ "title": "Intro", "summary": "Intro", "start_ms": 0 }],
+  "public_link": "https://app.supercut.ai/s/sc_fixture0001",
+  "public_link_expires_at": null,
+  "workspace_access": null
+}

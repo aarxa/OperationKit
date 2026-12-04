@@ -40,6 +40,8 @@ import { initChatTurnJobsSchema } from './schema/chat-turn-jobs.js'
 import { initBotFollowupsSchema } from './schema/bot-followups.js'
 import { initExternalSessionsSchema } from './schema/external-sessions.js'
 import { initSessionCommandAuditSchema } from './schema/session-command-audit.js'
+import { initMemoryQueryLogSchema } from './schema/memory-query-log.js'
+import { initMemoryCallsSchema } from './schema/memory-calls.js'
 import { initOutcomeIntakeSchema } from './schema/outcome-intake.js'
 import { initDevOpsSchema } from './schema/dev-ops.js'
 import { initAgentWebhooksSchema } from './schema/agent-webhooks.js'
@@ -56,6 +58,7 @@ import { initKbEmbeddingsSchema } from './schema/kb-embeddings.js'
 import { initDelegationGrantsSchema } from './schema/delegation-grants.js'
 import { initFullAutoSchema } from './schema/full-auto.js'
 import { initChatDeploysSchema } from './schema/chat-deploys.js'
+import { initMemoryIngestSchema } from './schema/memory-ingest.js'
 import { initBotAttentionSchema } from './schema/bot-attention.js'
 import { initDecisionSchema } from './schema/decisions.js'
 import { initBoardTriageSchema } from './schema/board-triage.js'
@@ -1150,6 +1153,10 @@ export function initDb(): Database.Database {
   initExternalSessionsSchema(db)
   // Commands typed into a session from Running work (obj 901868): one audit row each. Additive only.
   initSessionCommandAuditSchema(db)
+  // Memory search / SQL query log (obj 902183): who asked which workspace's log, never the text. Additive only.
+  initMemoryQueryLogSchema(db)
+  // obj 902184: call intake tokens (mci_) + the unsorted-call queue. Additive tables only.
+  initMemoryCallsSchema(db)
   // Outcome-first intake (obj 901764): proposed breakdowns + standing outcome rules. Additive only.
   initOutcomeIntakeSchema(db)
   // Operation Kit Dev operator tools (obj 901424): switch, audit, pending merges, deploys.
@@ -1204,6 +1211,8 @@ export function initDb(): Database.Database {
   initDecisionSchema(db)
   // Production issue intake (obj 901771): webhook sources + received signals. Additive tables only.
   initProductionIntakeSchema(db)
+  // Event-log ingest (obj 902181): cursors, the not-stored log and setting_changes. Additive tables only.
+  initMemoryIngestSchema(db)
   // ── Secret scrubbing on persistence (obj 715532) ──────────────────────────
   // Installed LAST so migrations above run unwrapped. From here on, writes to
   // activity_log / objectives / session_events / … have known secret values and

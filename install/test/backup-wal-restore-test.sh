@@ -33,6 +33,20 @@ c.execute("PRAGMA journal_mode=WAL"); c.execute("PRAGMA wal_autocheckpoint=0")
 c.execute("INSERT INTO objectives VALUES(2)"); c.commit()
 os._exit(0)
 PY
+# An event-log memory file (obj 902180) left the same way: one row in the file,
+# one still in its -wal. It must come back from memory.tar.gz, not data.tar.gz.
+MEM=$OK/state/data/memory
+mkdir -p "$MEM/people"
+python3 -I - "$MEM/alpha.db" <<'PY2'
+import os, sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.executescript("CREATE TABLE events(id INTEGER PRIMARY KEY, body TEXT); INSERT INTO events(body) VALUES('one');")
+c.execute("PRAGMA journal_mode=WAL"); c.execute("PRAGMA wal_autocheckpoint=0")
+c.execute("INSERT INTO events(body) VALUES('two')"); c.commit()
+os._exit(0)
+PY2
+python3 -I -c 'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.executescript("CREATE TABLE events(id INTEGER PRIMARY KEY); INSERT INTO events DEFAULT VALUES;"); c.close()' "$MEM/people/7.db"
+memrows() { python3 -I -c 'import sqlite3,sys; print(sqlite3.connect("file:"+sys.argv[1]+"?mode=ro", uri=True).execute("SELECT count(*) FROM events").fetchone()[0])' "$1"; }
 rows() { python3 -I -c 'import sqlite3,sys; print(sqlite3.connect("file:"+sys.argv[1]+"?mode=ro", uri=True).execute("SELECT count(*) FROM objectives").fetchone()[0])' "$1"; }
 
 # ── shims: root without root; the app is stopped, then starts healthy ─────────
@@ -61,12 +75,16 @@ check "backup exits 0" "$rc" 0
 check "it was the file-copy path" "$(grep -c 'copied as files' <<<"$out")" 1
 dir=$(find "$OK/backups" -mindepth 1 -maxdepth 1 -type d -name 'manual-*' | sort | tail -1)
 check "the -wal file is in the backup and not empty" "$([ -s "$dir/command-center.db-wal" ] && echo yes || echo no)" yes
+check "memory files are in memory.tar.gz" "$(tar -tzf "$dir/memory.tar.gz" | grep -cE '^\./(alpha\.db|alpha\.db-wal|people/7\.db)$')" 3
+check "data.tar.gz leaves memory out" "$(tar -tzf "$dir/data.tar.gz" | grep -c '^\./memory' || true)" 0
 
 echo "== restore: both committed rows are back"
 # The data folder is replaced wholesale, so nothing of the old database is left to help.
 out=$(bash "$BK" restore "$dir" --config "$CONF" --yes 2>&1) && rc=0 || rc=$?
 check "restore exits 0" "$rc" 0
 check "rows after the restore" "$(rows "$DB")" 2
+check "memory rows after the restore (incl. the one in its -wal)" "$(memrows "$MEM/alpha.db")" 2
+check "person memory file after the restore" "$(memrows "$MEM/people/7.db")" 1
 
 echo "== a backup without a -wal file still restores"
 # Keep a copy of this backup's own -wal before it is removed below: an older

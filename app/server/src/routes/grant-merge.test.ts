@@ -53,6 +53,7 @@ interface FakePr {
   updatedHeadSha?: string
   /** obj 901455: commits by sha, as `gh api repos/:repo/commits/:sha` returns them. */
   commits?: Record<string, unknown>
+  labels?: string[]
 }
 const fake: { pr: FakePr; calls: string[][]; statusAtMerge: string | null } = {
   pr: { state: 'OPEN', mergeStateStatus: 'CLEAN', headSha: 'abc1234', rollup: [], required: [] },
@@ -89,7 +90,7 @@ async function fakeExec(file: string, args: string[]): Promise<string> {
     const fields = args[args.indexOf('--json') + 1]
     if (fields === 'state') return p.state
     if (fields === 'headRefOid') return JSON.stringify({ headRefOid: p.headSha })
-    if (fields === 'state,mergeStateStatus') return JSON.stringify({ state: p.state, mergeStateStatus: p.mergeStateStatus })
+    if (fields === 'state,mergeStateStatus,labels') return JSON.stringify({ state: p.state, mergeStateStatus: p.mergeStateStatus, labels: (p.labels ?? []).map(name => ({ name })) })
     if (fields === 'files') {
       if (p.files === 'unreadable') throw new Error('HTTP 502')
       return JSON.stringify({ files: (p.files ?? []).map(f => ({ path: f })) })
@@ -384,6 +385,18 @@ describe('3. CI not green → refused', () => {
     grant()
     fake.pr.required = 'unreadable'
     await expectRefused(card(), 409, 'ci_not_green')
+  })
+})
+
+describe('3b. obj 902197: a PR labelled hold is never merged by a bot', () => {
+  it('hold label → 409 pr_on_hold, nothing merged, card not closed', async () => {
+    grant()
+    fake.pr.labels = ['On Hold']
+    const id = card()
+    const r = await expectRefused(id, 409, 'pr_on_hold')
+    expect(r.json.error).toContain('"On Hold" label')
+    expect(fake.calls.filter(c => c[1] === 'pr' && c[2] === 'merge')).toHaveLength(0)
+    expect(lastAudit(id)).toMatchObject({ event: 'approval_denied', reason: 'grant_merge:pr_on_hold' })
   })
 })
 

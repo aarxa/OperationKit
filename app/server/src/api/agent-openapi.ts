@@ -935,6 +935,70 @@ export const AGENT_OPENAPI = {
         responses: { '200': { description: '{ asOf, board: { inProgress, blocked, needsReview }, openLoops }' } },
       },
     },
+    // Event-log memory (obj 902183): read-only, off until settings.memory_tools_enabled='1'.
+    '/api/memory/search': {
+      get: {
+        tags: ['memory'],
+        summary: 'Keyword search over one workspace\'s event log (events + call segments), best first',
+        description: 'Plain words by default (each word quoted); syntax=fts passes FTS5 syntax through. Each hit carries id/ref, occurred_at, kind, card/session/call refs, a snippet and a cite string. A member limited to their own cards sees only those cards (plus calls). Rate limited per caller.',
+        parameters: [
+          { name: 'q', in: 'query', required: true, schema: { type: 'string' } },
+          { name: 'workspace', in: 'query', schema: { type: 'string' }, description: 'Workspace slug; required unless the key is limited to one workspace. A key with no workspace list is refused.' },
+          { name: 'kinds', in: 'query', schema: { type: 'string' }, description: 'Comma list of kinds or groups (card, session, decision, approval, call) or call.segment' },
+          { name: 'card', in: 'query', schema: { type: 'integer' } },
+          { name: 'call', in: 'query', schema: { type: 'integer' } },
+          { name: 'company', in: 'query', schema: { type: 'string' } },
+          { name: 'actor', in: 'query', schema: { type: 'string' } },
+          { name: 'since', in: 'query', schema: { type: 'string', format: 'date-time' } },
+          { name: 'until', in: 'query', schema: { type: 'string', format: 'date-time' } },
+          { name: 'limit', in: 'query', schema: { type: 'integer', default: 10, maximum: 50 } },
+          { name: 'cursor', in: 'query', schema: { type: 'string' } },
+          { name: 'syntax', in: 'query', schema: { type: 'string', enum: ['plain', 'fts'] } },
+        ],
+        responses: { '200': { description: '{ workspace, query, hits[], next_cursor, scan_capped }' }, '403': { description: 'Not a member, key not allowed in the workspace, or memory search switched off' } },
+      },
+    },
+    '/api/memory/events/{id}': {
+      get: {
+        tags: ['memory'],
+        summary: 'One event (id like 123, or r123 for a restricted call) plus up to `context` rows around it',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }, { name: 'workspace', in: 'query', schema: { type: 'string' }, description: 'Workspace slug; required unless the key is limited to one workspace. A key with no workspace list is refused.' }, { name: 'context', in: 'query', schema: { type: 'integer', maximum: 20 } }],
+        responses: { '200': { description: '{ workspace, event, before[], after[] }' }, '404': { description: 'No such event the caller may see' } },
+      },
+    },
+    '/api/memory/calls/{id}': {
+      get: {
+        tags: ['memory'],
+        summary: 'A call: metadata, links and transcript segments in a time range',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }, { name: 'workspace', in: 'query', schema: { type: 'string' }, description: 'Workspace slug; required unless the key is limited to one workspace. A key with no workspace list is refused.' }, { name: 'from', in: 'query', schema: { type: 'string' } }, { name: 'to', in: 'query', schema: { type: 'string' } }],
+        responses: { '200': { description: '{ workspace, call }' } },
+      },
+    },
+    '/api/memory/cards/{id}/timeline': {
+      get: {
+        tags: ['memory'],
+        summary: 'Every event of one card, oldest first, paged',
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }, { name: 'workspace', in: 'query', schema: { type: 'string' }, description: 'Workspace slug; required unless the key is limited to one workspace. A key with no workspace list is refused.' }, { name: 'since', in: 'query', schema: { type: 'string' } }, { name: 'limit', in: 'query', schema: { type: 'integer', maximum: 200 } }, { name: 'cursor', in: 'query', schema: { type: 'string' } }],
+        responses: { '200': { description: '{ workspace, card_id, events[], next_cursor }' } },
+      },
+    },
+    '/api/memory/schema': {
+      get: {
+        tags: ['memory'],
+        summary: 'Readable tables, columns, kinds, limits and example queries for /api/memory/sql',
+        parameters: [{ name: 'workspace', in: 'query', schema: { type: 'string' }, description: 'Workspace slug; required unless the key is limited to one workspace. A key with no workspace list is refused.' }],
+        responses: { '200': { description: 'Schema description' } },
+      },
+    },
+    '/api/memory/sql': {
+      post: {
+        tags: ['memory'],
+        summary: 'One read-only SQL query on one workspace\'s event log',
+        description: 'One SELECT/WITH statement. Refused (400): ATTACH/DETACH, PRAGMA, writes, several statements, load_extension/randomblob/zeroblob, pragma_* and tables outside the log. Runs in a child process: 3 s (408 on timeout), 500 rows, 256 KB. 403 for a caller who may not see every card in the workspace. 30 queries a minute.',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', required: ['sql'], properties: { sql: { type: 'string' }, workspace: { type: 'string' }, params: { type: 'array' }, limit: { type: 'integer', maximum: 500 } } } } } },
+        responses: { '200': { description: '{ workspace, columns[], rows[][], row_count, truncated, truncated_by, ms }' }, '400': { description: 'Refused query, with code' }, '408': { description: 'Timed out' }, '429': { description: 'Rate limited' } },
+      },
+    },
     '/api/files/search': {
       get: {
         tags: ['files'],
@@ -1555,6 +1619,8 @@ export const AGENT_DISCOVERY = {
       // obj 900642 (card B6): workflows. No publish tool — publish is owner-only in the web app.
       'list_workflows', 'get_workflow', 'create_workflow', 'draft_workflow_version', 'validate_workflow',
       'test_workflow', 'run_workflow', 'get_workflow_run',
+      // obj 902183: read-only event-log memory search (off until memory_tools_enabled='1').
+      'memory_search', 'memory_read', 'memory_sql',
     ],
     aliases: { get_card: 'get_objective', search_cards: 'search_objectives' },
   },

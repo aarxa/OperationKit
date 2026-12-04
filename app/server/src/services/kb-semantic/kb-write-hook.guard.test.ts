@@ -52,6 +52,7 @@ const KB_WRITE_MODULES: Record<string, number> = {
   'services/doc-ingest/notes.ts': 2,
   'routes/decisions.ts': 1, // decisions/decision-log.md, through the injected noteWrite
   'services/agent-chat/bot-memory.ts': 2, // journal roll-over: archive month files, kept journal
+  'services/memory-log/backfill/cite-backfill.ts': 1, // §13 step 4: cites appended to a bot memory file (obj 902189)
 }
 
 /**

@@ -63,6 +63,7 @@ import {
   type MergeCredentialSource,
   type MergeGithubAuthQuery,
 } from '../grant-merge-github-auth.js'
+import { holdLabelOf, holdMessage } from '../../lib/pr-hold.js'
 import { ciGreenForMerge, loadReservedPrs, reservedPrMatch, type CiGreenResult, type ReservedPr } from '../grant-merge.js'
 import { isMoneyPath } from '../merge-lane.js'
 import { isProductionIssueCard } from '../../lib/production-issue.js'
@@ -94,6 +95,7 @@ export type RepoMergeCode =
   | 'bad_request'
   | 'repo_not_granted'
   | 'reserved_pr'
+  | 'pr_on_hold'
   | 'reserved_content'
   | 'reserved_content_unreadable'
   | 'fork_pr'
@@ -289,9 +291,11 @@ export interface RepoPr {
   commitHeadlines: string[]
   /** GitHub's own count of changed files (the files API stops at 3000). */
   changedFiles: number
+  /** obj 902197: a hold label on the PR (lib/pr-hold.ts), or null. */
+  hold: string | null
 }
 
-const PR_FIELDS = 'number,url,title,body,state,mergeStateStatus,headRefOid,headRefName,baseRefName,isDraft,isCrossRepository,statusCheckRollup,commits,changedFiles'
+const PR_FIELDS = 'number,url,title,body,state,mergeStateStatus,headRefOid,headRefName,baseRefName,isDraft,isCrossRepository,statusCheckRollup,commits,changedFiles,labels'
 
 /** One read of everything the walls need. Throws on a GitHub error. */
 export async function readRepoPr(exec: ExecFn, repo: string, prNumber: number): Promise<RepoPr> {
@@ -313,6 +317,7 @@ export async function readRepoPr(exec: ExecFn, repo: string, prNumber: number): 
     rollup: Array.isArray(j.statusCheckRollup) ? (j.statusCheckRollup as RollupEntry[]) : [],
     commitHeadlines: commits.map(c => `${c.messageHeadline ?? ''}\n${c.messageBody ?? ''}`),
     changedFiles: Number.isFinite(Number(j.changedFiles)) ? Number(j.changedFiles) : 0,
+    hold: holdLabelOf(j.labels),
   }
 }
 
@@ -604,6 +609,7 @@ async function inspect(exec: ExecFn, t: Target, reserved: readonly ReservedPr[])
   const withPr = { ...base, pr_url: pr.url, head_sha: pr.headSha || undefined }
   if (pr.state === 'MERGED') return { refusal: { ok: true, code: 'already_merged', message: `PR #${t.number} on ${t.repo} is already merged.`, ...withPr } }
   if (pr.state !== 'OPEN') return { refusal: no('pr_not_open', `PR #${t.number} on ${t.repo} is ${pr.state.toLowerCase() || 'in an unknown state'}, not open. Nothing was changed.`, withPr) }
+  if (pr.hold) return { refusal: no('pr_on_hold', holdMessage(t.number, t.repo, pr.hold).replace('Nothing was merged.', 'Nothing was changed.'), withPr) }
   if (pr.isDraft) return { refusal: no('pr_draft', `PR #${t.number} on ${t.repo} is a draft. Nothing was changed.`, withPr) }
   if (pr.isFork) return { refusal: no('fork_pr', `PR #${t.number} on ${t.repo} comes from a fork. Outside contributions are brought in by the owner by hand, never merged by the bot. Nothing was changed.`, withPr) }
   if (!SHA_RE.test(pr.headSha)) return { refusal: no('head_sha_unreadable', `GitHub did not return a readable head commit for PR #${t.number}, so nothing can be pinned. Nothing was changed.`, withPr) }

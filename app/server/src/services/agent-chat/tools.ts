@@ -34,6 +34,7 @@ import { ingestEnabled } from '../doc-ingest/service.js'
 import { checkAndFileAnswer, fileAnswer, type FiledAnswer } from '../kb-wiki/answers.js'
 import { wikiLlm } from '../kb-wiki/llm.js'
 import { heldAnswerReleaseRefusal, isHeldAnswerText } from '../../lib/kb-answer-hold.js'
+import { contentForKbWrite } from '../memory-log/bot-memory-redact.js'
 import { fileKbFlag } from '../kb-wiki/flags.js'
 import { botForAgentSlug, resolveBot } from '../bots/bot-registry.js'
 import { createBotJob, findJobByIdempotency } from '../bots/bot-jobs.js'
@@ -63,7 +64,8 @@ import { beginSelfAction, endSelfAction, SELF_ACTION_TOOLS } from './card-wake-r
 import { CARD_SANDBOX_FNS, cardSandboxToolSpecs, runCardSandboxTool } from './card-sandbox-tools.js'
 import { GRANT_MERGE_FNS, grantMergeToolSpecs, runGrantMergeTool } from './grant-merge-tool.js'
 import { CHAT_DEPLOY_FNS, chatDeployToolSpecs, runChatDeployTool } from './chat-deploy-tool.js'
-import { DEV_OPS_ALL_FNS, devOpsToolSpecs, runDevOpsTool } from './dev-ops-tools.js'
+import { decisionChoreErrors } from '../../lib/bot-chore-asks.js'
+import { DEV_OPS_ALL_FNS, devOpsToolSpecs, devOpsWakeToolAllowed, runDevOpsTool } from './dev-ops-tools.js'
 import { FOLLOWUP_FNS, followupToolSpecs, runFollowupTool } from './followups.js'
 import { writeDevOpsAudit } from '../dev-ops/audit.js'
 import { CARD_BROWSER_FNS, cardBrowserToolSpecs, runCardBrowserTool } from './card-browser-tools.js'
@@ -1362,6 +1364,9 @@ export async function runChatTool(ctxIn: ToolContext, fnName: string, args: Reco
   if (ctxIn.cardWake) {
     // obj 901424: an operator tool asked for in a card wake is refused, under either
     // tool scope (a wake is never the person's browser session); audit the attempt.
+    // obj 902197: Operation Kit Dev keeps its merge + end-state tools on a card wake
+    // (devOpsWakeMergeGate), so it merges its own green PR instead of asking the owner to click.
+    if (devOpsWakeToolAllowed(ctxIn, fnName)) return withSelfAction(ctxIn, fnName, args, () => runDevOpsTool(withKbFolders(ctxIn), fnName, args))
     if (DEV_OPS_ALL_FNS.has(fnName)) {
       writeDevOpsAudit({ bot_slug: ctxIn.agent.slug, user_id: ctxIn.userId, username: ctxIn.username, action: fnName, outcome: 'refused', code: 'wake_turn', detail: 'asked for in a card wake' })
       return runCardWakeTool(ctxIn, fnName, args)
@@ -1761,15 +1766,29 @@ export function runTool(ctxIn: ToolContext, fnName: string, args: Record<string,
     case 'write_doc': {
       const { abs, rel } = resolveKnowledgePath(ctx, s(args, 'path', true))
       if (!WRITE_EXT.has(path.extname(abs).toLowerCase())) throw new ToolUseError('Only .md, .txt or .csv files can be written.')
-      const content = typeof args.content === 'string' ? args.content : ''
-      if (Buffer.byteLength(content) > MAX_WRITE_BYTES) throw new ToolUseError('That file is too large to write from chat.')
+      const raw = typeof args.content === 'string' ? args.content : ''
+      if (Buffer.byteLength(raw) > MAX_WRITE_BYTES) throw new ToolUseError('That file is too large to write from chat.')
+      // obj 902182: bot memory files (profile, journal, open loops) are scrubbed like the
+      // event log before they are saved; a file that cannot be scrubbed is not saved.
+      let content: string
+      let redacted = 0
+      try {
+        const r = contentForKbWrite(rel, raw)
+        content = r.text
+        redacted = r.count
+      } catch {
+        throw new ToolUseError(`Not saved: ${rel} could not be checked for secrets. Remove any keys or passwords and try again.`)
+      }
       // obj 901746: a bot never releases a held saved answer by rewriting it.
       const heldRefusal = heldAnswerReleaseRefusal(abs, content)
       if (heldRefusal) throw new ToolUseError(heldRefusal)
       fs.mkdirSync(path.dirname(abs), { recursive: true })
       fs.writeFileSync(abs, content)
       noteKbChanged(abs) // semantic index + link graph
-      return { result: { saved: rel, bytes: Buffer.byteLength(content) }, summary: `Saved ${rel}` }
+      return {
+        result: { saved: rel, bytes: Buffer.byteLength(content), ...(redacted ? { redacted, note: `${redacted} secret or email value(s) were replaced by [REDACTED:…] before saving.` } : {}) },
+        summary: redacted ? `Saved ${rel} (${redacted} value(s) redacted)` : `Saved ${rel}`,
+      }
     }
     case 'file_answer': {
       if (!ingestEnabled()) throw new ToolUseError('The knowledge base is switched off on this install.')
@@ -1898,6 +1917,9 @@ export function runTool(ctxIn: ToolContext, fnName: string, args: Record<string,
       // cannot run. Those tools run only from a message the person types here.
       const wording = chatActionWordingErrors(Array.isArray(args.options) ? (args.options as Array<{ key?: string; label: string; next: string }>) : [])
       if (wording.length) throw new ToolUseError(`The decision was not raised. Fix these and call raise_decision again: ${wording.join('; ')}`)
+      // obj 902197: a decision never hands the person a mechanical chore (update a branch, re-run checks, open a PR, press Merge).
+      const chores = decisionChoreErrors(args)
+      if (chores.length) throw new ToolUseError(`The decision was not raised. ${chores.join('; ')}`)
       const out = raiseDecision(getDb(), {
         objective_id: card.id,
         workspace: card.workspace ?? '',

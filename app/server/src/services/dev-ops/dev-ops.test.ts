@@ -57,7 +57,7 @@ const sha = (e: string) => createHash('sha256').update(e.trim().toLowerCase()).d
 process.env.CC_DEV_OPS_PROTECTED_SHA256 = sha(SEEDED)
 
 // ── fake GitHub ──────────────────────────────────────────────────────────────
-interface FakePr { state: string; mergeStateStatus: string; headSha: string; rollup: unknown[]; required: string[] }
+interface FakePr { state: string; mergeStateStatus: string; headSha: string; rollup: unknown[]; required: string[]; labels?: string[] }
 interface FakeSyncPr { number: number; state: string; url: string; createdAt: string; updatedAt: string; mergedAt: string | null }
 const fake: {
   pr: FakePr; calls: string[][]; onUpdate: ((p: FakePr) => void) | null; parents: Record<string, string[]>
@@ -97,7 +97,7 @@ async function fakeExec(file: string, args: string[]): Promise<string> {
   }
   if (args[0] === 'pr' && args[1] === 'view') {
     const fields = args[args.indexOf('--json') + 1]
-    if (fields === 'state,mergeStateStatus') return JSON.stringify({ state: p.state, mergeStateStatus: p.mergeStateStatus })
+    if (fields === 'state,mergeStateStatus,labels') return JSON.stringify({ state: p.state, mergeStateStatus: p.mergeStateStatus, labels: (p.labels ?? []).map(name => ({ name })) })
     const mergeCommit = p.state === 'MERGED' ? { oid: fake.mergeCommit } : null
     if (fields === 'state,mergeCommit') return JSON.stringify({ state: p.state, mergeCommit })
     if (fields === 'state,mergedAt,mergeCommit,baseRefName,statusCheckRollup') {
@@ -129,6 +129,7 @@ const { runChatTool, toolSpecsForContext } = await import('../agent-chat/tools.j
 const { seedExistingBotsOnce } = await import('../agent-chat/bot-workspaces.js')
 const { createWorkspace } = await import('../workspaces.js')
 const { setDevOpsSwitch, getDevOpsSwitch, DEV_OPS_BOT_SLUG } = await import('./switch.js')
+const { DEV_OPS_WAKE_FNS } = await import('../agent-chat/dev-ops-tools.js')
 const { processPendingMerges } = await import('./merge.js')
 const { setHostRunnerForTests, hostDockerArgs } = await import('./host-exec.js')
 const { accessGuard, dnsGuard, protectedAccessEmails, protectedAccessHashes, ACCESS_PROTECTED_SEED_SHA256 } = await import('./cloudflare.js')
@@ -237,7 +238,7 @@ beforeEach(() => {
   host.calls = []
   host.reply = () => ({ code: 0, stdout: '{"ok":true,"code":"ok"}\n', stderr: '' })
   getDb().prepare('DELETE FROM agent_chat_dev_ops').run()
-  getDb().prepare("DELETE FROM settings WHERE key IN ('grant_merge_reserved_prs', 'dev_ops_protected_access_emails')").run()
+  getDb().prepare("DELETE FROM settings WHERE key IN ('grant_merge_reserved_prs', 'dev_ops_protected_access_emails', 'dev_ops_wake_merge_enabled')").run()
   getDb().prepare('DELETE FROM dev_ops_deploys').run()
   getDb().prepare("UPDATE dev_ops_pending_merges SET status = 'failed' WHERE status = 'waiting'").run()
 })
@@ -958,5 +959,83 @@ describe('10. the real end state: merged sha, live commit, public main, private 
       .toMatchObject({ state: 'deployed', live_matches_public_main: true })
     expect(describeEndState({ live_commit: null, public_main: null, private_main: null, sync_pr: null, source_checkout: null }))
       .toMatchObject({ state: 'unknown', summary: 'The live commit is unknown.' })
+  })
+})
+
+describe('11. obj 902197: Dev does the PR chores itself on a card wake; a hold label stops every bot merge', () => {
+  const wakeCtx = (agent: Agent = DEV, extra: Partial<Ctx> = {}) =>
+    ctx(agent, { browserSession: false, cardWake: { wakeId: 1, objectiveId: 1, workspace: WS, toolScope: 'chat' } as Loose, ...extra })
+
+  it('a card wake offers Dev ONLY the merge and the read-only end-state tool', () => {
+    expect(offered(wakeCtx()).sort()).toEqual([...DEV_OPS_WAKE_FNS].sort())
+    expect(offered(wakeCtx(OTHER))).toEqual([])
+    expect(offered(wakeCtx(DEV, { userId: MEMBER, username: 'sam' }))).toEqual([])
+    expect(offered(wakeCtx(DEV, { botWake: { conversationId: 1, depth: 1 } as Loose }))).toEqual([])
+    expect(offered(ctx(DEV, { browserSession: false, cardWake: { workspace: WS, toolScope: 'own_cards' } as Loose }))).toEqual([])
+  })
+
+  it('on a card wake Dev merges its own green PR itself, pinned, and the card is done', async () => {
+    const id = card()
+    const r = (await call('dev_merge_pr', { id }, wakeCtx())).result as Loose
+    expect(r).toMatchObject({ ok: true, code: 'merged', card_done: true })
+    expect(merges()[0]).toEqual(expect.arrayContaining(['--squash', '--match-head-commit', 'abc1234']))
+    expect(merges()[0]).not.toContain('--admin')
+    expect(merges()[0]).not.toContain('--auto')
+    expect(statusOf(id)).toBe('done')
+  })
+
+  it('on a card wake a behind branch is updated (merge from main), then waits for CI', async () => {
+    fake.pr.mergeStateStatus = 'BEHIND'
+    const r = (await call('dev_merge_pr', { id: card() }, wakeCtx())).result as Loose
+    expect(r.code).toBe('branch_updated_waiting_for_ci')
+    expect(updates()).toHaveLength(1)
+    expect(updates()[0]).toEqual(expect.arrayContaining(['-f', 'expected_head_sha=abc1234']))
+    expect(merges()).toHaveLength(0)
+  })
+
+  it('every merge wall still holds on a wake: another bot\'s card, red CI, a reserved PR', async () => {
+    expect(((await call('dev_merge_pr', { id: card({ owner: 'other-bot' }) }, wakeCtx())).result as Loose).code).toBe('not_dev_card')
+    fake.pr.rollup = RED
+    expect(((await call('dev_merge_pr', { id: card() }, wakeCtx())).result as Loose).code).toBe('ci_not_green')
+    fake.pr.rollup = GREEN
+    expect(((await call('dev_merge_pr', { id: card({ prNumber: 645, repo: 'your-org/operationkit' }) }, wakeCtx())).result as Loose).code).toBe('reserved_pr')
+    expect(merges()).toHaveLength(0)
+  })
+
+  it('deploy, Cloudflare and close stay chat-only on a wake (refused and audited)', async () => {
+    await expect(call('dev_deploy', {}, wakeCtx())).rejects.toThrow()
+    expect(host.calls).toHaveLength(0)
+    expect(lastAudit()).toMatchObject({ outcome: 'refused', code: 'wake_turn', action: 'dev_deploy' })
+  })
+
+  it("settings.dev_ops_wake_merge_enabled = '0' and the bot switch both turn the wake merge off", async () => {
+    getDb().prepare("INSERT INTO settings (key, value) VALUES ('dev_ops_wake_merge_enabled', '0')").run()
+    expect(offered(wakeCtx())).toEqual([])
+    await expect(call('dev_merge_pr', { id: card() }, wakeCtx())).rejects.toThrow()
+    getDb().prepare("DELETE FROM settings WHERE key = 'dev_ops_wake_merge_enabled'").run()
+    setDevOpsSwitch(DEV_OPS_BOT_SLUG, false, OWNER)
+    expect(offered(wakeCtx())).toEqual([])
+    expect(merges()).toHaveLength(0)
+  })
+
+  it.each(['hold', 'do-not-merge', 'On Hold'])('a PR labelled "%s" is never merged (chat and wake)', async label => {
+    fake.pr.labels = [label]
+    expect(((await call('dev_merge_pr', { id: card() })).result as Loose).code).toBe('pr_on_hold')
+    expect(((await call('dev_merge_pr', { id: card() }, wakeCtx())).result as Loose).code).toBe('pr_on_hold')
+    expect(merges()).toHaveLength(0)
+    expect(updates()).toHaveLength(0)
+  })
+
+  it('a hold label added while a merge waits for CI drops the waiting merge', async () => {
+    fake.pr.mergeStateStatus = 'BEHIND'
+    fake.onUpdate = p => { p.headSha = 'def5678'; p.mergeStateStatus = 'CLEAN' }
+    const id = card()
+    expect(((await call('dev_merge_pr', { id }, wakeCtx())).result as Loose).code).toBe('branch_updated_waiting_for_ci')
+    fake.pr.labels = ['hold']
+    await processPendingMerges()
+    expect(merges()).toHaveLength(0)
+    const row = getDb().prepare('SELECT status, last_reason FROM dev_ops_pending_merges WHERE objective_id = ?').get(id) as Loose
+    expect(row.status).toBe('failed')
+    expect(row.last_reason).toMatch(/"hold" label/)
   })
 })

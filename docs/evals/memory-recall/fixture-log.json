@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "about": "Synthetic event log for the memory recall eval (obj 902191). Two made-up workspaces; every name, company, card number, key NAME and call line is invented. No production data, no real transcript, no secret value.",
+  "workspaces": {
+    "evalco": {
+      "events": [
+        { "uid": "eval:1201-review", "occurred_at": "2026-11-20T10:00:00Z", "kind": "card.status", "actor_type": "system", "actor": "board", "card_id": 1201, "title": "Pricing page refresh moved to review", "body": "Pricing page refresh: working to review", "meta": { "from": "working", "to": "review" } },
+        { "uid": "eval:1201-pr", "occurred_at": "2026-11-24T16:00:00Z", "kind": "card.pr", "actor_type": "system", "actor": "board", "card_id": 1201, "title": "PR 501 merged for the pricing page refresh", "body": "PR 501 merged", "meta": { "pr": 501, "state": "merged" } },
+        { "uid": "eval:1201-done", "occurred_at": "2026-11-25T09:30:00Z", "kind": "card.status", "actor_type": "person", "actor": "user:7", "card_id": 1201, "title": "Pricing page refresh moved to done", "body": "Pricing page refresh: review to done. The new pricing page is live.", "meta": { "from": "review", "to": "done" } },
+
+        { "uid": "eval:1202-captured", "occurred_at": "2026-11-21T08:15:00Z", "kind": "secret.captured", "actor_type": "system", "actor": "chat-secret-capture", "card_id": 1202, "title": "EXAMPLE_PAYMENTS_KEY captured from card chat", "body": "A pasted EXAMPLE_PAYMENTS_KEY was moved into the secrets store and replaced in the chat. Rotate later.", "meta": { "name": "EXAMPLE_PAYMENTS_KEY", "scope": "workspace" } },
+        { "uid": "eval:1202-flagged", "occurred_at": "2026-11-21T08:15:01Z", "kind": "secret.rotation_flagged", "actor_type": "system", "actor": "chat-secret-capture", "card_id": 1202, "title": "EXAMPLE_PAYMENTS_KEY flagged for rotation", "body": "EXAMPLE_PAYMENTS_KEY added to the rotate-later list", "meta": { "name": "EXAMPLE_PAYMENTS_KEY" } },
+        { "uid": "eval:1202-rotated", "occurred_at": "2026-11-22T14:00:00Z", "kind": "secret.filled", "actor_type": "person", "actor": "user:7", "card_id": 1202, "title": "EXAMPLE_PAYMENTS_KEY rotated", "body": "EXAMPLE_PAYMENTS_KEY rotated in the secrets store; the old key was revoked at the vendor", "meta": { "name": "EXAMPLE_PAYMENTS_KEY", "action": "rotate" } },
+
+        { "uid": "eval:1203-setting", "occurred_at": "2026-11-23T11:00:00Z", "kind": "setting.changed", "actor_type": "person", "actor": "user:7", "card_id": 1203, "title": "neon_models_enabled changed from 1 to 0", "body": "Neon models switched off in Settings, Models", "meta": { "name": "neon_models_enabled", "from": "1", "to": "0", "via": "settings" } },
+        { "uid": "eval:1203-decision", "occurred_at": "2026-11-23T11:05:00Z", "kind": "decision.decided", "actor_type": "person", "actor": "user:7", "card_id": 1203, "decision_id": 77, "title": "Decision 77 decided: keep Neon off", "body": "Option A chosen: Neon stays off until a person turns it on again in Settings, Models. Nothing switches it back on by itself.", "meta": { "choice": "A" } },
+        { "uid": "eval:1203-end", "occurred_at": "2026-11-23T12:00:00Z", "kind": "session.end", "actor_type": "worker", "actor": "cc-1203-1", "card_id": 1203, "session_id": "cc-1203-1", "title": "Session ended", "body": "Summary: confirmed no scheduler or routine re-enables Neon models; the switch only changes from the settings page." },
+
+        { "uid": "eval:1204-blocker", "occurred_at": "2026-11-24T09:00:00Z", "kind": "activity.blocker", "actor_type": "worker", "actor": "cc-1204-1", "card_id": 1204, "session_id": "cc-1204-1", "title": "Blocked: deploy lock", "body": "Deploy lock is held by the nightly backup job until about 03:00 UTC", "meta": { "kind": "blocker" } },
+        { "uid": "eval:1204-milestone", "occurred_at": "2026-11-24T10:00:00Z", "kind": "activity.milestone", "actor_type": "worker", "actor": "cc-1204-1", "card_id": 1204, "session_id": "cc-1204-1", "title": "Moved the deploy window", "body": "Deploy window moved to 04:00 UTC so it no longer waits on the backup", "meta": { "kind": "milestone" } }
+      ],
+      "calls": [
+        {
+          "uid": "upload:eval-harborview-weekly", "source": "upload", "title": "Harborview weekly", "started_at": "2026-11-26T15:00:00Z",
+          "meeting_type": "client", "company": "Harborview", "company_key": "harborview.example", "ingested_by": "eval-fixture",
+          "links": { "card_ids": [1201] },
+          "segments": [
+            { "seq": 0, "speaker": "Jordan", "side": "internal", "start": "2026-11-26T15:00:10Z", "text": "Thanks for joining, the new pricing page went live yesterday." },
+            { "seq": 1, "speaker": "Pat", "side": "external", "start": "2026-11-26T15:12:30Z", "text": "Can you add annual billing to the pricing page before the January launch?" },
+            { "seq": 2, "speaker": "Jordan", "side": "internal", "start": "2026-11-26T15:14:00Z", "text": "Yes, we will scope it this week." }
+          ]
+        },
+        {
+          "uid": "upload:eval-ops-standup", "source": "upload", "title": "Ops standup", "started_at": "2026-11-24T08:30:00Z",
+          "meeting_type": "internal", "ingested_by": "eval-fixture",
+          "segments": [
+            { "seq": 0, "speaker": "Riley", "side": "internal", "start": "2026-11-24T08:31:00Z", "text": "The nightly backup still holds the deploy lock until three." }
+          ]
+        },
+        {
+          "uid": "upload:eval-lumen-intro", "source": "upload", "title": "Lumen intro", "started_at": "2026-11-27T17:00:00Z",
+          "meeting_type": "prospect", "company": "Lumen", "company_key": "lumen.example", "visibility": "restricted", "ingested_by": "eval-fixture",
+          "segments": [
+            { "seq": 0, "speaker": "Casey", "side": "external", "start": "2026-11-27T17:03:00Z", "text": "We would need single sign-on and a data processing agreement before a pilot." }
+          ]
+        }
+      ]
+    },
+    "othercorp": {
+      "events": [
+        { "uid": "eval:2101-status", "occurred_at": "2026-11-26T10:00:00Z", "kind": "card.status", "actor_type": "system", "actor": "board", "card_id": 2101, "title": "Neon rollout moved to working", "body": "Othercorp Neon rollout with annual billing and a deploy lock review", "meta": { "from": "queue", "to": "working" } }
+      ],
+      "calls": []
+    }
+  }
+}

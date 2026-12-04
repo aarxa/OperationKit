@@ -39,6 +39,7 @@ export const ROUTE_NOTES: Record<string, { click: string[]; title?: string; how:
   '/archive': { click: ['Board'], title: 'Archive', how: 'On the Board, press Archive to see finished and cancelled cards.' },
   '/chat/:slug': { click: ['Bots'], title: 'Bots (one bot)', how: 'Pick a bot in the list on the Bots page. Its settings are behind the Settings button of that bot.' },
   '/knowledge/setup': { click: ['Context'], how: 'On the Context page, press Set up.' },
+  '/knowledge/calls': { click: ['Context'], how: 'On the Context page, press Calls. Intake tokens and calls waiting for a workspace show for admins.' },
   '/needs-you': { click: [], title: 'Needs you', how: 'Press the Needs you badge in the top bar.' },
   '/setup': { click: [], title: 'Setup', how: 'First-run checklist. Open /setup directly; admins only.' },
   '/setup/email': { click: [], title: 'Setup (email step)', how: 'The email step of the first-run checklist. Open /setup/email directly; admins only.' },

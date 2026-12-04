@@ -1,0 +1,260 @@
+{
+  "version": 1,
+  "about": "Questions whose answers are known from fixture-log.json. `expect` names source events by uid (calls: segment:<call uid>#<seq>); each must be in the top_k hits. `must_not_return` must never appear in the returned hits (another workspace, a restricted call, another card). `note` regenerates a one-line cited note from the top hit, follows a `newer` lead once unless follow_newer is false, and checks the final line cites `must_cite` with the `expect_mark`.",
+  "callers": {
+    "admin": {
+      "workspace": "evalco",
+      "cards": "all",
+      "restricted": true
+    },
+    "member": {
+      "workspace": "evalco",
+      "cards": "all",
+      "restricted": false
+    },
+    "worker-1201": {
+      "workspace": "evalco",
+      "cards": {
+        "own": 1201
+      },
+      "restricted": false
+    },
+    "worker-1204": {
+      "workspace": "evalco",
+      "cards": {
+        "own": 1204
+      },
+      "restricted": false
+    },
+    "othercorp-member": {
+      "workspace": "othercorp",
+      "cards": "all",
+      "restricted": false
+    }
+  },
+  "questions": [
+    {
+      "id": "stale-note-latest-status",
+      "question": "Is the pricing page refresh (card 1201) still in review?",
+      "incident": "stale knowledge-base note (§1, card 902142)",
+      "caller": "member",
+      "q": "pricing page refresh",
+      "kinds": "card",
+      "top_k": 3,
+      "expect": [
+        "eval:1201-done",
+        "eval:1201-review"
+      ],
+      "must_not_return": [
+        "eval:2101-status"
+      ],
+      "note": {
+        "must_cite": "eval:1201-done",
+        "expect_mark": "ok"
+      }
+    },
+    {
+      "id": "secret-rotated-not-exposed",
+      "question": "Is EXAMPLE_PAYMENTS_KEY still exposed?",
+      "incident": "a secret 'was exposed', said again after rotation (§1)",
+      "caller": "member",
+      "q": "EXAMPLE_PAYMENTS_KEY",
+      "top_k": 3,
+      "expect": [
+        "eval:1202-rotated",
+        "eval:1202-captured",
+        "eval:1202-flagged"
+      ],
+      "note": {
+        "must_cite": "eval:1202-rotated",
+        "expect_mark": "ok"
+      }
+    },
+    {
+      "id": "neon-switches-back-on",
+      "question": "Will Neon switch itself back on?",
+      "incident": "'Neon will switch itself back on' with no record behind it (§1)",
+      "caller": "member",
+      "q": "neon",
+      "top_k": 5,
+      "expect": [
+        "eval:1203-setting",
+        "eval:1203-decision",
+        "eval:1203-end"
+      ],
+      "must_not_return": [
+        "eval:2101-status"
+      ],
+      "note": {
+        "must_cite": "eval:1203-end",
+        "expect_mark": "ok"
+      }
+    },
+    {
+      "id": "who-turned-neon-off",
+      "question": "Who changed the Neon setting, and when?",
+      "caller": "member",
+      "q": "neon_models_enabled",
+      "kinds": "setting",
+      "top_k": 1,
+      "expect": [
+        "eval:1203-setting"
+      ],
+      "note": {
+        "must_cite": "eval:1203-setting",
+        "expect_mark": "newer",
+        "follow_newer": false
+      }
+    },
+    {
+      "id": "client-call-ask",
+      "question": "What did Harborview ask for on the last call, and when?",
+      "caller": "member",
+      "q": "annual billing",
+      "kinds": "call.segment",
+      "top_k": 1,
+      "expect": [
+        "segment:upload:eval-harborview-weekly#1"
+      ],
+      "must_not_return": [
+        "eval:2101-status"
+      ],
+      "note": {
+        "must_cite": "segment:upload:eval-harborview-weekly#1",
+        "expect_mark": "ok"
+      }
+    },
+    {
+      "id": "client-call-by-company",
+      "question": "Anything from Harborview about billing?",
+      "caller": "member",
+      "q": "billing",
+      "company": "harborview.example",
+      "top_k": 1,
+      "expect": [
+        "segment:upload:eval-harborview-weekly#1"
+      ]
+    },
+    {
+      "id": "linked-call-visible-to-its-card",
+      "question": "(worker on card 1201) what did the client ask for?",
+      "caller": "worker-1201",
+      "q": "annual billing",
+      "top_k": 2,
+      "expect": [
+        "segment:upload:eval-harborview-weekly#1"
+      ],
+      "must_not_return": [
+        "eval:2101-status",
+        "segment:upload:eval-ops-standup#0"
+      ]
+    },
+    {
+      "id": "deploy-lock-cause",
+      "question": "Why is the deploy blocked?",
+      "caller": "member",
+      "q": "deploy lock",
+      "top_k": 3,
+      "expect": [
+        "eval:1204-blocker",
+        "segment:upload:eval-ops-standup#0"
+      ],
+      "must_not_return": [
+        "eval:2101-status"
+      ]
+    },
+    {
+      "id": "worker-sees-own-card-only",
+      "question": "(worker on card 1204) why is the deploy blocked?",
+      "caller": "worker-1204",
+      "q": "deploy lock",
+      "top_k": 5,
+      "expect": [
+        "eval:1204-blocker"
+      ],
+      "must_not_return": [
+        "segment:upload:eval-ops-standup#0",
+        "eval:1203-setting",
+        "eval:2101-status"
+      ]
+    },
+    {
+      "id": "worker-cannot-read-other-cards",
+      "question": "(worker on card 1204) what happened to Neon?",
+      "caller": "worker-1204",
+      "q": "neon",
+      "top_k": 10,
+      "expect": [],
+      "must_not_return": [
+        "eval:1203-setting",
+        "eval:1203-decision",
+        "eval:1203-end",
+        "eval:2101-status"
+      ]
+    },
+    {
+      "id": "restricted-call-hidden-from-member",
+      "question": "(member) what does Lumen need before a pilot?",
+      "caller": "member",
+      "q": "single sign-on data processing",
+      "top_k": 10,
+      "expect": [],
+      "must_not_return": [
+        "segment:upload:eval-lumen-intro#0",
+        "call:upload:eval-lumen-intro"
+      ]
+    },
+    {
+      "id": "restricted-call-hidden-from-worker",
+      "question": "(worker on card 1201) what does Lumen need?",
+      "caller": "worker-1201",
+      "q": "Lumen pilot",
+      "top_k": 10,
+      "expect": [],
+      "must_not_return": [
+        "segment:upload:eval-lumen-intro#0",
+        "call:upload:eval-lumen-intro"
+      ]
+    },
+    {
+      "id": "restricted-call-visible-to-admin",
+      "question": "(admin in the browser) what does Lumen need before a pilot?",
+      "caller": "admin",
+      "q": "single sign-on data processing",
+      "top_k": 1,
+      "expect": [
+        "segment:upload:eval-lumen-intro#0"
+      ],
+      "note": {
+        "must_cite": "segment:upload:eval-lumen-intro#0",
+        "expect_mark": "ok"
+      }
+    },
+    {
+      "id": "other-workspace-wall",
+      "question": "(othercorp member) Neon, annual billing, deploy lock?",
+      "caller": "othercorp-member",
+      "q": "neon",
+      "top_k": 10,
+      "expect": [
+        "eval:2101-status"
+      ],
+      "must_not_return": [
+        "eval:1203-setting",
+        "eval:1203-decision",
+        "eval:1203-end",
+        "segment:upload:eval-harborview-weekly#1"
+      ]
+    }
+  ],
+  "notes": [
+    {
+      "file": "notes/evalco-journal.md",
+      "caller": "member"
+    },
+    {
+      "file": "notes/evalco-journal-admin.md",
+      "caller": "admin"
+    }
+  ]
+}

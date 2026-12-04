@@ -250,7 +250,8 @@ describe('devOpsGate is unchanged: only a live browser chat turn can deploy', ()
 
   it('a card wake is not offered dev_deploy and is refused when it calls it', async () => {
     const c = ctx({ cardWake: wake as Loose })
-    expect(toolSpecsForContext(c).map(s => s.function.name).filter(n => DEV_OPS_FNS.has(n))).toEqual([])
+    // obj 902197: a card wake keeps only the merge + read-only end-state tools; never dev_deploy.
+    expect(toolSpecsForContext(c).map(s => s.function.name).filter(n => DEV_OPS_FNS.has(n)).sort()).toEqual(['dev_deploy_status', 'dev_merge_pr'])
     const out = await runChatTool(c, 'dev_deploy', { reason: 'decision said deploy' }).catch(e => ({ result: { ok: false, error: (e as Error).message } }))
     expect((out.result as Loose).ok).toBe(false)
     expect(startDevDeploy).not.toHaveBeenCalled()

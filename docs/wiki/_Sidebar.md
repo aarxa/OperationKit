@@ -13,6 +13,7 @@
   - [Bot Workspace Access](./Bot-Workspace-Access)
   - [Bot Full access](./Bot-Full-Access)
   - [Full Auto](./Full-Auto)
+  - [Bots do the PR chores](./Bots-Do-PR-Chores)
   - [Bot Follow-Ups](./Bot-Follow-Ups)
   - [Running Work (sessions list)](./Running-Work-Sessions)
   - [Talk to your sessions](./Talk-To-Your-Sessions)

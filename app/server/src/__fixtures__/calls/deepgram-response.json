@@ -1,0 +1,18 @@
+{
+  "metadata": {
+    "transaction_key": "deprecated",
+    "request_id": "req_fixture0001",
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "created": "2026-12-02T09:00:00.000Z",
+    "duration": 182.5,
+    "channels": 1
+  },
+  "results": {
+    "channels": [{ "alternatives": [{ "transcript": "fixture" }] }],
+    "utterances": [
+      { "start": 0.5, "end": 4.0, "confidence": 0.98, "channel": 0, "transcript": "Hi, this is Riley from Our Co, this call is recorded for notes.", "speaker": 0, "id": "u1" },
+      { "start": 4.2, "end": 9.8, "confidence": 0.97, "channel": 0, "transcript": "Sure. I am calling about the hovercraft maintenance quote.", "speaker": 1, "id": "u2" },
+      { "start": 125.0, "end": 131.0, "confidence": 0.96, "channel": 0, "transcript": "The quote for the hovercraft skirts is ready by Friday.", "speaker": 0, "id": "u3" }
+    ]
+  }
+}

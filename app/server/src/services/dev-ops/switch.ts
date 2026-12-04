@@ -81,3 +81,50 @@ export function devOpsGate(input: DevOpsGateInput): { code: DevOpsGateCode; erro
   }
   return null
 }
+
+// ── obj 902197: Dev merges its OWN green PRs on a card wake too ──────────────
+//
+// Incident (2026-12-04): Dev, unable to merge outside a live chat, told the owner
+// "open PR 991 on GitHub, press Update branch, and merge once the checks are
+// green". The owner asked that bots do those chores themselves. So on a CARD WAKE
+// (never a bot-to-bot wake, never a follow-up) Operation Kit Dev keeps exactly the
+// merge tool and the read-only status tool (`DEV_OPS_WAKE_FNS` in
+// agent-chat/dev-ops-tools.ts). Every other operator tool (deploy, Cloudflare,
+// close, audit) stays live-chat-only. The merge itself is the same `devMerge`
+// with every wall unchanged: Dev's own card only, reserved PRs (645), a hold
+// label, production-issue / money-path / Strategy cards, a failed review, strict
+// CI, CLEAN only, pinned head, update-branch as a merge, never --admin, never
+// auto-merge. Merged is not deployed.
+//
+// Same switch as the chat tools (off = off everywhere), the wake's person must be
+// an admin, plus its own kill switch `settings.dev_ops_wake_merge_enabled = '0'`
+// (no row = on, read at point of use).
+
+export function devOpsWakeMergeEnabled(): boolean {
+  try {
+    const row = getDb().prepare("SELECT value FROM settings WHERE key = 'dev_ops_wake_merge_enabled'").get() as { value?: string } | undefined
+    return row?.value !== '0'
+  } catch {
+    return true
+  }
+}
+
+export interface DevOpsWakeGateInput {
+  agentSlug: string
+  userId: number
+  cardWake: boolean
+  botWake: boolean
+}
+
+/** Null when Dev may use its wake merge tools in this turn, else why not. */
+export function devOpsWakeMergeGate(input: DevOpsWakeGateInput): { code: DevOpsGateCode | 'wake_merge_off'; error: string } | null {
+  if (!input.cardWake || input.botWake) return { code: 'wake_turn', error: 'Operator tools are not available in this turn.' }
+  if (!isDevOpsBot(input.agentSlug)) return { code: 'bot_not_eligible', error: 'Only the built-in Dev bot has operator tools.' }
+  if (!getDevOpsSwitch(input.agentSlug).enabled) {
+    return { code: 'switch_off', error: 'Operator tools are switched off for this bot (bot settings → Operator tools).' }
+  }
+  if (!devOpsWakeMergeEnabled()) return { code: 'wake_merge_off', error: "Merging on a card wake is switched off (settings.dev_ops_wake_merge_enabled = '0')." }
+  const role = (getDb().prepare('SELECT role FROM users WHERE id = ?').get(input.userId) as { role?: string } | undefined)?.role
+  if (role !== 'admin') return { code: 'not_admin', error: 'Operator tools act only for an admin.' }
+  return null
+}

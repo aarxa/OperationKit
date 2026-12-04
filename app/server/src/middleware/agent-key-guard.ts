@@ -168,6 +168,15 @@ export function requiredScope(method: string, path: string, body: unknown): Scop
     return { kind: 'scope', scope: 'secrets:use' }
   }
 
+  // Event-log memory search (obj 902183): read-only, board history, so board:read.
+  // POST /sql is a read too (one checked SELECT). The route itself refuses a key
+  // with no workspace list and checks the key's list ∩ the user's memberships.
+  if (p === '/api/memory' || p.startsWith('/api/memory/')) {
+    if (m === 'GET' && /^\/api\/memory\/(search|schema|events\/r?\d+|calls\/r?\d+|cards\/\d+\/timeline)$/.test(p)) return { kind: 'scope', scope: 'board:read' }
+    if (m === 'POST' && p === '/api/memory/sql') return { kind: 'scope', scope: 'board:read' }
+    return { kind: 'off_surface' }
+  }
+
   // Non-markdown file search/stat/download (PR #533) — knowledge, read-only.
   if (m === 'GET' && (p === '/api/files/search' || p === '/api/files/stat' || p === '/api/files/download')) {
     return { kind: 'scope', scope: 'vault:read' }

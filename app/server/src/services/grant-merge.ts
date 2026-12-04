@@ -74,6 +74,7 @@ import {
 import { getDb } from '../db/index.js'
 import { noteGrantMergeInFlight } from './merge-deploy-gate.js'
 import { migrationPaths } from '../lib/migration-paths.js'
+import { holdLabelOf, holdMessage, MERGE_READ_FIELDS } from '../lib/pr-hold.js'
 import { classifyHeadMove, isSha, requestReReviewForStalePass } from './review-head.js'
 
 export type GrantMergeRefusal =
@@ -85,6 +86,7 @@ export type GrantMergeRefusal =
   | 'money_path'
   | 'production_issue'
   | 'review_not_passed'
+  | 'pr_on_hold'
   | 'pr_not_open'
   | 'ci_not_green'
   | 'pr_not_mergeable'
@@ -356,6 +358,7 @@ export async function mergeUnderGrant(card: GrantMergeCard, deps: GrantMergeDeps
   let mergeState = ''
   let prState = ''
   let baseRef = ''
+  let hold: string | null = null
   try {
     const pr = await fetchPrCheckState(repo, prNumber, exec)
     headSha = typeof pr.headSha === 'string' ? pr.headSha.trim() : ''
@@ -363,9 +366,10 @@ export async function mergeUnderGrant(card: GrantMergeCard, deps: GrantMergeDeps
     baseRef = pr.baseRef ?? ''
     const required = await fetchRequiredChecks(repo, pr.baseRef, exec)
     ci = ciGreenForMerge(required, pr.rollup)
-    const raw = await exec('gh', ['pr', 'view', String(prNumber), '--repo', repo, '--json', 'state,mergeStateStatus'])
-    const j = JSON.parse(raw) as { state?: string; mergeStateStatus?: string }
+    const raw = await exec('gh', ['pr', 'view', String(prNumber), '--repo', repo, '--json', MERGE_READ_FIELDS])
+    const j = JSON.parse(raw) as { state?: string; mergeStateStatus?: string; labels?: unknown }
     prState = String(j.state ?? '').toUpperCase()
+    hold = holdLabelOf(j.labels)
     mergeState = String(j.mergeStateStatus ?? '').toUpperCase()
   } catch (err) {
     const a = authRefusal(err)
@@ -381,6 +385,8 @@ export async function mergeUnderGrant(card: GrantMergeCard, deps: GrantMergeDeps
   if (prState && prState !== 'OPEN') {
     return refuse(409, 'pr_not_open', `PR #${prNumber} on ${repo} is ${prState.toLowerCase()}, not open. Nothing was merged and the card was not closed.`)
   }
+  // obj 902197: a PR marked hold on GitHub is never merged by a bot.
+  if (hold) return refuse(409, 'pr_on_hold', `${holdMessage(prNumber, repo, hold)} The card was not closed.`)
 
   // obj 901455: the pass must be for the code being merged. The reviewer's commit
   // is the PR head, or only GitHub update-branch merges from the base came after it

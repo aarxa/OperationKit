@@ -47,7 +47,7 @@ import { readEndState, readMergeFacts, type EndState, type MergeFacts } from '..
 import { repoFromPrUrl } from '../ci-green-gate-run.js'
 import { resolveMergeGithubAuth } from '../grant-merge-github-auth.js'
 import { devMerge, prNumberOf, type DevActor, type DevMergeCard } from '../dev-ops/merge.js'
-import { devOpsGate } from '../dev-ops/switch.js'
+import { devOpsGate, devOpsWakeMergeGate } from '../dev-ops/switch.js'
 import { listRepoGrants } from '../dev-ops/repo-grant.js'
 import { devRefreshPrCi, devRepoMerge } from '../dev-ops/repo-merge.js'
 import { botMayUseWorkspace } from './bot-workspaces.js'
@@ -60,6 +60,11 @@ export const DEV_OPS_FNS: ReadonlySet<string> = new Set([
 
 /** obj 901492: offered only while at least one repo is granted. Never part of DEV_OPS_FNS's default set. */
 export const DEV_REPO_FNS: ReadonlySet<string> = new Set(['dev_merge_repo_pr', 'dev_refresh_pr_ci'])
+/**
+ * obj 902197: the operator tools Dev keeps on a CARD WAKE (devOpsWakeMergeGate):
+ * merge its own green PR, and read the real end state. Nothing else.
+ */
+export const DEV_OPS_WAKE_FNS: ReadonlySet<string> = new Set(['dev_merge_pr', 'dev_deploy_status'])
 /** Every operator tool name, for routing and the wake refusal. */
 export const DEV_OPS_ALL_FNS: ReadonlySet<string> = new Set([...DEV_OPS_FNS, ...DEV_REPO_FNS])
 
@@ -131,8 +136,34 @@ function wake(ctx: ToolContext): boolean {
   return !!(ctx.cardWake || ctx.botWake)
 }
 
-/** The dev-ops tools for this turn: only Operation Kit Dev, switch on, an admin, a live chat. */
+/** obj 902197: the wake gate for this turn, or the live-chat gate when it is not a card wake. */
+function gateFor(ctx: ToolContext, fnName: string | null): { code: string; error: string } | null {
+  if (ctx.cardWake && ctx.cardWake.toolScope === 'chat' && !ctx.botWake && (fnName === null || DEV_OPS_WAKE_FNS.has(fnName))) {
+    return devOpsWakeMergeGate({ agentSlug: ctx.agent.slug, userId: ctx.userId, cardWake: true, botWake: false })
+  }
+  return devOpsGate({ agentSlug: ctx.agent.slug, userId: ctx.userId, wake: wake(ctx), browserSession: ctx.browserSession === true })
+}
+
+/** May this card-wake turn call `fnName` (obj 902197)? Used by runChatTool's card-wake routing. */
+export function devOpsWakeToolAllowed(ctx: ToolContext, fnName: string): boolean {
+  if (!DEV_OPS_WAKE_FNS.has(fnName) || !ctx.cardWake || ctx.cardWake.toolScope !== 'chat' || ctx.botWake) return false
+  try { return gateFor(ctx, fnName) === null } catch { return false }
+}
+
+/**
+ * The dev-ops tools for this turn: only Operation Kit Dev, switch on, an admin, a live chat.
+ * obj 902197: on a card wake, only DEV_OPS_WAKE_FNS (merge its own PR, read the end state).
+ */
 export function devOpsToolSpecs(ctx: ToolContext): ToolSpec[] {
+  if (ctx.cardWake && !ctx.botWake) {
+    if (ctx.cardWake.toolScope !== 'chat') return []
+    try {
+      if (gateFor(ctx, null)) return []
+    } catch {
+      return []
+    }
+    return SPECS.filter(s => DEV_OPS_WAKE_FNS.has(s.function.name)).map(s => ({ ...s, function: { ...s.function } }))
+  }
   try {
     if (devOpsGate({ agentSlug: ctx.agent.slug, userId: ctx.userId, wake: wake(ctx), browserSession: ctx.browserSession === true })) return []
   } catch {
@@ -163,7 +194,7 @@ function visibleCard(ctx: ToolContext, id: number): DevMergeCard & Objective {
 export async function runDevOpsTool(ctx: ToolContext, fnName: string, args: Record<string, unknown>): Promise<ToolOutcome> {
   if (!DEV_OPS_ALL_FNS.has(fnName)) throw new ToolUseError(`Unknown tool "${fnName}".`)
   const actor = actorOf(ctx)
-  const gate = devOpsGate({ agentSlug: ctx.agent.slug, userId: ctx.userId, wake: wake(ctx), browserSession: ctx.browserSession === true })
+  const gate = gateFor(ctx, fnName)
   if (gate) {
     writeDevOpsAudit({ bot_slug: ctx.agent.slug, user_id: ctx.userId, username: ctx.username, action: fnName, outcome: 'refused', code: gate.code, detail: gate.error })
     return { result: { ok: false, code: gate.code, error: gate.error }, summary: `Refused: ${gate.error}` }

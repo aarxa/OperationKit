@@ -11,6 +11,7 @@ import {
   type RoutineRow,
 } from '../services/routine-scheduler.js'
 import { resumeRoutine } from '../services/routine-auto-pause.js'
+import { readSettingValue, recordSettingChange } from '../lib/setting-changes.js'
 
 // Routines CRUD + run-now. Localhost-only AND shared-secret gated (audit B5 /
 // threat T6): network origin alone let any in-container session curl this and
@@ -109,9 +110,15 @@ router.patch('/settings', (req, res) => {
     res.status(400).json({ error: 'routines_enabled (boolean) required' })
     return
   }
+  const before = readSettingValue(getDb(), 'routines_enabled')
   getDb().prepare(
     "INSERT INTO settings (key, value) VALUES ('routines_enabled', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
   ).run(routines_enabled ? '1' : '0')
+  // obj 902181: the kill switch has no audit table, so the change goes to setting_changes (→ event log).
+  recordSettingChange(getDb(), {
+    key: 'routines_enabled', oldValue: before, newValue: routines_enabled ? '1' : '0',
+    actor: 'system:internal-api', via: 'PATCH /api/internal/routines/settings',
+  })
   console.log(`[routines] global kill switch set to ${routines_enabled ? 'ON' : 'OFF'}`)
   res.json({ routines_enabled })
 })

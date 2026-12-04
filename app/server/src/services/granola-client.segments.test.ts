@@ -116,3 +116,31 @@ describe('owner attribution by audio track', () => {
     expect(m.segments.map(s => s.is_owner)).toEqual([true, false])
   })
 })
+
+// obj 902184: the live API (checked 2026-12-04, field names only) labels a line with
+// `speaker.attribution` and times it with ISO `start_time` / `end_time`; the note's
+// summary is `summary_text`. The client used to read only `diarization_label` and drop
+// the times, so the event log could not cite a time inside a call.
+describe('segment times + attribution (event-log calls)', () => {
+  it('keeps attribution, audio track and ISO times per line, plus the note link and calendar event', async () => {
+    stubFetch({
+      ...NOTE,
+      web_url: 'https://notes.granola.ai/d/x',
+      summary_text: 'Summary text field.',
+      calendar_event: { event_title: 'Sync', scheduled_start_time: '2026-12-01T10:00:00Z', invitees: [{ email: 'x@example.com' }] },
+      transcript: [
+        { speaker: { source: 'microphone', attribution: 'Casey Rivera' }, text: 'Hi.', start_time: '2026-12-01T10:00:01Z', end_time: '2026-12-01T10:00:02Z' },
+        { speaker: { source: 'speaker', attribution: 'speaker' }, text: 'Hello.' },
+      ],
+    })
+    const m = await getMeeting('not_x', 'grn_k')
+    expect(m.segments).toEqual([
+      { speaker: 'Casey Rivera', is_owner: true, text: 'Hi.', source: 'microphone', start_time: '2026-12-01T10:00:01Z', end_time: '2026-12-01T10:00:02Z' },
+      { speaker: 'speaker', is_owner: false, text: 'Hello.', source: 'speaker', start_time: null, end_time: null },
+    ])
+    expect(m.notes_text).toBe('Summary text field.')
+    expect(m.web_url).toBe('https://notes.granola.ai/d/x')
+    expect(m.calendar_event?.scheduled_start_time).toBe('2026-12-01T10:00:00Z')
+    expect(m.owner).toEqual({ name: 'Casey Rivera', email: 'casey@example.com' })
+  })
+})

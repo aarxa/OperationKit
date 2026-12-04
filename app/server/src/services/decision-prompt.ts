@@ -8,6 +8,7 @@
  * The recent questions the person had to ask on earlier decisions are appended
  * (`briefingFeedbackLines`) so the next briefing answers them up front.
  */
+import { HUMAN_ONLY_ASKS } from '../lib/bot-chore-asks.js'
 import { getDb } from '../db/index.js'
 import { briefingFeedbackLines } from './decisions.js'
 
@@ -35,6 +36,7 @@ export function stopForOwnerRules(owner: string, how: 'disposition' | 'api'): st
   return [
     `**Stopping for ${owner}.** Whenever you stop because ${owner} has to choose something (approve a send, spend, merge or deploy; pick between approaches; unblock you), you MUST ${raise}: where things stand, what is being decided, 2-4 options with pros and cons, and your recommendation. Never stop for ${owner} with a plain note.`,
     `**An FYI is not an ask.** If there is nothing for ${owner} to decide (what you did, things to keep an eye on, checks for later), do not ask: put it in your report and finish as \`complete\`. It goes to the activity feed, not to Needs you.`,
+    `**A chore is not an ask (obj 902197).** Never stop for ${owner} to update a branch, wait for or re-run checks, resolve a conflict, open a PR or press Merge: do it yourself, or file a follow-up card, and report. A decision is only for ${HUMAN_ONLY_ASKS.join('; ')}.`,
     'A bare `needs_review` note with no briefing is turned into one automatically from your summary (or filed as an FYI), which is always worse than writing the briefing yourself.',
   ]
 }

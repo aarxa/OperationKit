@@ -8,6 +8,7 @@
  *   - /api/secrets-broker       (upstream response bodies + headers)
  *   - DB writes                 (activity_log, objectives summaries/descriptions… — db/write-scrubber.ts)
  *   - session transcripts       (the jsonl stream filter + the /output read path)
+ *   - the permanent event log   (services/memory-log/redact.ts builds on the registry + rules here)
  *
  * Two layers, applied in this order:
  *
@@ -64,6 +65,10 @@ interface Registry {
   byValue: Map<string, string>
   matcher: RegExp | null
   loadedAt: number
+  /** Prefix index over byValue for span finding (built on first use). */
+  index?: ValueIndex
+  /** Encoded forms (base64 / base64url at every alignment, URL-encoded), indexed. Built on first use. */
+  encoded?: ValueIndex
 }
 
 let registry: Registry | null = null
@@ -167,6 +172,114 @@ function getRegistry(): Registry {
   return registry
 }
 
+/** Shortest encoded core worth matching: shorter runs would hit ordinary base64 by chance. */
+const MIN_ENCODED_LEN = 12
+
+/**
+ * The base64 characters fully determined by `value` when it sits at any byte
+ * offset inside a larger base64 blob (`user:secret` in a Basic header, a
+ * secret inside an encoded JSON body). One core per alignment, padding and the
+ * partially-determined edge characters dropped.
+ */
+export function base64Cores(value: string): string[] {
+  const bytes = Buffer.from(value, 'utf8')
+  const out: string[] = []
+  for (let k = 0; k < 3; k++) {
+    const s = Buffer.concat([Buffer.alloc(k), bytes]).toString('base64').replace(/=+$/, '')
+    const lead = k === 0 ? 0 : k === 1 ? 2 : 3
+    const totalBits = (k + bytes.length) * 8
+    const end = totalBits % 6 === 0 ? s.length : s.length - 1
+    const core = s.slice(lead, end)
+    if (core.length >= MIN_ENCODED_LEN) out.push(core)
+  }
+  return out
+}
+
+/**
+ * Literal multi-value search without a giant regex alternation (a few thousand
+ * alternatives make V8 try each one at every position). Candidates are keyed by
+ * their first PREFIX_LEN characters, behind a two-character bitmap, so most
+ * positions cost one typed-array read. Longest value first at each position,
+ * leftmost match wins, scanning resumes after it: the same result as the
+ * longest-first alternation `redactKnownValues` uses.
+ */
+const PREFIX_LEN = 8
+interface ValueIndex {
+  pairs: Uint8Array
+  byPrefix: Map<string, string[]>
+  names: Map<string, string>
+}
+
+function buildIndex(names: Map<string, string>): ValueIndex {
+  const pairs = new Uint8Array(65536)
+  const byPrefix = new Map<string, string[]>()
+  for (const v of names.keys()) {
+    if (v.length < PREFIX_LEN) continue
+    pairs[((v.charCodeAt(0) & 0xff) << 8) | (v.charCodeAt(1) & 0xff)] = 1
+    const p = v.slice(0, PREFIX_LEN)
+    const list = byPrefix.get(p)
+    if (list) list.push(v)
+    else byPrefix.set(p, [v])
+  }
+  for (const list of byPrefix.values()) list.sort((x, y) => y.length - x.length)
+  return { pairs, byPrefix, names }
+}
+
+function scanIndex(text: string, idx: ValueIndex, out: SecretSpan[]): void {
+  if (!idx.byPrefix.size) return
+  const last = text.length - PREFIX_LEN
+  for (let i = 0; i <= last; i++) {
+    if (!idx.pairs[((text.charCodeAt(i) & 0xff) << 8) | (text.charCodeAt(i + 1) & 0xff)]) continue
+    const list = idx.byPrefix.get(text.slice(i, i + PREFIX_LEN))
+    if (!list) continue
+    for (const v of list) {
+      if (text.startsWith(v, i)) {
+        out.push({ start: i, end: i + v.length, name: idx.names.get(v) ?? 'SECRET' })
+        i += v.length - 1
+        break
+      }
+    }
+  }
+}
+
+function encodedIndex(reg: Registry): ValueIndex {
+  if (reg.encoded) return reg.encoded
+  const byValue = new Map<string, string>()
+  const add = (form: string, name: string) => { if (form.length >= MIN_ENCODED_LEN && !reg.byValue.has(form) && !byValue.has(form)) byValue.set(form, name) }
+  for (const [value, name] of reg.byValue) {
+    for (const core of base64Cores(value)) {
+      add(core, name)
+      add(core.replace(/\+/g, '-').replace(/\//g, '_'), name)
+    }
+    add(encodeURIComponent(value), name)
+  }
+  reg.encoded = buildIndex(byValue)
+  return reg.encoded
+}
+
+export interface SecretSpan {
+  start: number
+  end: number
+  name: string
+}
+
+/**
+ * Where known secret values sit in `text` (offsets, never the value). Same
+ * registry as `redactKnownValues`; `encoded` also finds their base64,
+ * base64url and URL-encoded forms. Used by the event-log redactor
+ * (services/memory-log/redact.ts), which matches on a normalized copy and cuts
+ * the original at mapped offsets.
+ */
+export function findKnownSecretSpans(text: string, opts: { encoded?: boolean } = {}): SecretSpan[] {
+  if (!text || text.length < MIN_SECRET_LEN) return []
+  const reg = getRegistry()
+  const spans: SecretSpan[] = []
+  reg.index ??= buildIndex(reg.byValue)
+  scanIndex(text, reg.index, spans)
+  if (opts.encoded) scanIndex(text, encodedIndex(reg), spans)
+  return spans
+}
+
 /** Names (never values) currently known to the redactor. */
 export function knownSecretNames(): string[] {
   return [...new Set(getRegistry().byValue.values())].sort()
@@ -223,7 +336,10 @@ export const PATTERN_RULES: PatternRule[] = [
   { family: 'GOOGLE_API_KEY', high: true, re: /\bAIza[0-9A-Za-z_-]{35}/g },
   {
     family: 'CONN_PASSWORD', high: true,
-    re: /\b([a-z][a-z0-9+.-]*:\/\/)([^\s:/@'"]+):([^\s@/'"]+)@/gi,
+    // Bounded scheme / key-name quantifiers keep these rules linear (obj 902182):
+    // unbounded, they re-scan a long unbroken token from every word boundary.
+    // Values stay unbounded: they follow a fixed anchor and cannot backtrack.
+    re: /\b([a-z][a-z0-9+.-]{0,31}:\/\/)([^\s:/@'"]+):([^\s@/'"]+)@/gi,
     replace: (_m, scheme, user, pass) => (PLACEHOLDER_VALUE.test(pass) ? null : `${scheme}${user}:[REDACTED:CONN_PASSWORD]@`),
   },
   {
@@ -233,7 +349,7 @@ export const PATTERN_RULES: PatternRule[] = [
   },
   {
     family: 'ASSIGNMENT', high: false,
-    re: /\b([A-Za-z0-9_.-]*(?:password|passwd|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|auth[_-]?key)[A-Za-z0-9_.-]*)(["']?\s*[:=]\s*)(["']?)([^\s"'`,;}&)]+)/gi,
+    re: /\b([A-Za-z0-9_.-]{0,64}(?:password|passwd|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|auth[_-]?key)[A-Za-z0-9_.-]{0,64})(["']?\s*[:=]\s*)(["']?)([^\s"'`,;}&)]+)/gi,
     replace: (_m, key, sep, q, value) => (PLACEHOLDER_VALUE.test(value) || value.length < 4 || /^[\d.]+$/.test(value) ? null : `${key}${sep}${q}[REDACTED:ASSIGNMENT]`),
   },
 ]

@@ -70,7 +70,7 @@ async function fakeExec(file: string, args: string[]): Promise<string> {
   if (args[0] === 'pr' && args[1] === 'view') {
     const p = gh.prs[Number(args[2])]
     const fields = args[args.indexOf('--json') + 1]
-    if (fields === 'state,mergeStateStatus') return JSON.stringify({ state: p.state, mergeStateStatus: gh.staleClean.has(Number(args[2])) ? 'CLEAN' : mergeState(p) })
+    if (fields === 'state,mergeStateStatus,labels') return JSON.stringify({ state: p.state, mergeStateStatus: gh.staleClean.has(Number(args[2])) ? 'CLEAN' : mergeState(p) })
     return JSON.stringify({ number: Number(args[2]), url: `https://github.com/${p.repo}/pull/${args[2]}`, headRefOid: p.headSha, baseRefName: 'main', statusCheckRollup: p.rollup, state: p.state })
   }
   if (args[0] === 'pr' && args[1] === 'merge') {

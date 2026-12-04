@@ -633,6 +633,8 @@ describe('route matcher', () => {
         "POST ^\\/objectives$ create",
         "POST ^\\/pr-created$ pr",
         "GET ^\\/objectives\\/(\\d{1,12})$ own",
+        "GET ^\\/objectives\\/(\\d{1,12})\\/memory-log\\/(?:search|schema|rules|events\\/r?\\d{1,15}|calls\\/r?\\d{1,15}|cards\\/\\d{1,12}\\/timeline|entities\\/(?:person|company|decision|rule|card|pr)\\/[^/]{1,300}|digests\\/(?:card|session|call)\\/[^/]{1,120})$ own",
+        "POST ^\\/objectives\\/(\\d{1,12})\\/memory-log\\/sql$ own",
       ]
     `)
   })

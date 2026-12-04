@@ -63,7 +63,7 @@ function recorder() {
       }
       if (args[0] === 'pr' && args[1] === 'view') {
         const fields = args[args.indexOf('--json') + 1]
-        if (fields === 'state,mergeStateStatus') return JSON.stringify({ state: 'OPEN', mergeStateStatus: 'CLEAN' })
+        if (fields === 'state,mergeStateStatus,labels') return JSON.stringify({ state: 'OPEN', mergeStateStatus: 'CLEAN' })
         return JSON.stringify({ number: Number(args[2]), url: `https://github.com/acme/app/pull/${args[2]}`, headRefOid: 'abc1234', baseRefName: 'main', statusCheckRollup: [{ name: 'gate', status: 'COMPLETED', conclusion: 'SUCCESS' }], state: 'OPEN' })
       }
       return ''

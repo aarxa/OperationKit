@@ -16,6 +16,7 @@ import {
   autoRefreshIntervalHours,
 } from '../services/model-refresh.js'
 import { getDb } from '../db/index.js'
+import { readSettingValue, recordSettingChange } from '../lib/setting-changes.js'
 
 const router = Router()
 
@@ -78,9 +79,15 @@ router.put('/reviewer-settings', requireAuth, requireAdmin, (req: AuthRequest, r
     res.status(400).json({ error: 'prefer_different_model must be a boolean' })
     return
   }
+  const before = readSettingValue(getDb(), REVIEWER_PREFER_DIFFERENT_MODEL_SETTING)
   getDb()
     .prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
     .run(REVIEWER_PREFER_DIFFERENT_MODEL_SETTING, body.prefer_different_model ? '1' : '0')
+  // obj 902181: no audit table of its own, so the change goes to setting_changes (→ event log).
+  recordSettingChange(getDb(), {
+    key: REVIEWER_PREFER_DIFFERENT_MODEL_SETTING, oldValue: before, newValue: body.prefer_different_model ? '1' : '0',
+    actor: `user:${req.user?.id ?? 'unknown'}`, actorUserId: req.user?.id ?? null, via: 'PUT /api/models/reviewer-settings',
+  })
   res.json({ prefer_different_model: reviewerPreferDifferentModelEnabled() })
 })
 

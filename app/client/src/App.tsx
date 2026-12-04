@@ -32,6 +32,7 @@ const SystemPage = lazy(() => import('./components/SystemPage').then(m => ({ def
 const AgentChatPage = lazy(() => import('./components/agent-chat/AgentChatPage').then(m => ({ default: m.AgentChatPage })))
 const DocsPage = lazy(() => import('./components/DocsPage').then(m => ({ default: m.DocsPage })))
 const KbSetupPage = lazy(() => import('./components/kb-setup/KbSetupPage').then(m => ({ default: m.KbSetupPage })))
+const CallsPage = lazy(() => import('./components/calls/CallsPage').then(m => ({ default: m.CallsPage })))
 const SettingsPage = lazy(() => import('./components/settings/SettingsPage').then(m => ({ default: m.SettingsPage })))
 const SettingsSecrets = lazy(() => import('./components/settings/SettingsSecrets').then(m => ({ default: m.SettingsSecrets })))
 const SettingsConnectors = lazy(() => import('./components/settings/SettingsConnectors').then(m => ({ default: m.SettingsConnectors })))
@@ -224,6 +225,7 @@ function AppContent() {
           {/* obj 900867: a Context-shaped skeleton while the page's code loads, not the generic card grid. */}
           <Route path="/knowledge" element={<Suspense fallback={<ContextSkeleton />}><DocsPage workspace={workspace} /></Suspense>} />
           <Route path="/knowledge/setup" element={<KbSetupPage workspace={workspace} />} />
+          <Route path="/knowledge/calls" element={<CallsPage workspace={workspace} />} />
           <Route path="/docs" element={<Navigate to="/knowledge" replace />} />
           <Route path="/granola" element={<Navigate to="/" replace />} />
           <Route path="/jobs" element={<JobsBoard workspace={workspace} />} />

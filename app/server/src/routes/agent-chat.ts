@@ -103,6 +103,7 @@ import { getDevOpsSwitch, setDevOpsSwitch } from '../services/dev-ops/switch.js'
 import { listRepoGrants, setRepoGrant } from '../services/dev-ops/repo-grant.js'
 import { REPO_RIGHTS_SECRET_NAME } from '../services/dev-ops/repo-merge.js'
 import { listDevOpsAudit, writeDevOpsAudit } from '../services/dev-ops/audit.js'
+import { readSettingValue, recordSettingChange } from '../lib/setting-changes.js'
 
 /**
  * Built-in agent chat (obj 719987) — /api/agent-chat
@@ -1398,7 +1399,12 @@ router.put('/settings', (req: AuthRequest, res) => {
   const b = (req.body ?? {}) as { demo?: unknown; default_provider?: unknown }
   if (b.demo !== undefined) {
     const on = b.demo === true
+    const before = readSettingValue(getDb(), 'agent_chat_demo')
     setSetting('agent_chat_demo', on ? '1' : '0')
+    recordSettingChange(getDb(), {
+      key: 'agent_chat_demo', oldValue: before, newValue: on ? '1' : '0',
+      actor: `user:${req.user.id}`, actorUserId: req.user.id, via: 'PUT /api/agent-chat/settings',
+    })
     if (on) {
       try {
         seedDemoKnowledge()
@@ -1414,7 +1420,12 @@ router.put('/settings', (req: AuthRequest, res) => {
       res.status(400).json({ error: `default_provider must be one of ${CHAT_PROVIDERS.join(', ')} (or empty for automatic)` })
       return
     }
+    const before = readSettingValue(getDb(), 'agent_chat_default_provider')
     setSetting('agent_chat_default_provider', p)
+    recordSettingChange(getDb(), {
+      key: 'agent_chat_default_provider', oldValue: before, newValue: p,
+      actor: `user:${req.user.id}`, actorUserId: req.user.id, via: 'PUT /api/agent-chat/settings',
+    })
   }
   res.json({ demo: isDemoOn(), default_provider: installDefaultProvider() })
 })

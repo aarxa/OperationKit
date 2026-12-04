@@ -232,14 +232,24 @@ export function DocsPage({ workspace = 'all' }: { workspace?: string }) {
         title="Context"
         className="border-b border-line-soft"
         actions={
-          /* Knowledge Base Setup (obj 900556) */
-          <a
-            href="/knowledge/setup"
-            onClick={e => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) { e.preventDefault(); navigate('/knowledge/setup') } }}
-            className="inline-flex h-8 items-center rounded-md border border-line bg-surface-2 px-2.5 text-sm font-medium text-fg-1 transition-colors hover:border-line-strong hover:text-fg-0"
-          >
-            Set up
-          </a>
+          <div className="flex items-center gap-1.5">
+            {/* Calls in the event log (obj 902184) */}
+            <a
+              href="/knowledge/calls"
+              onClick={e => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) { e.preventDefault(); navigate('/knowledge/calls') } }}
+              className="inline-flex h-8 items-center rounded-md border border-line bg-surface-2 px-2.5 text-sm font-medium text-fg-1 transition-colors hover:border-line-strong hover:text-fg-0"
+            >
+              Calls
+            </a>
+            {/* Knowledge Base Setup (obj 900556) */}
+            <a
+              href="/knowledge/setup"
+              onClick={e => { if (!e.metaKey && !e.ctrlKey && !e.shiftKey && e.button === 0) { e.preventDefault(); navigate('/knowledge/setup') } }}
+              className="inline-flex h-8 items-center rounded-md border border-line bg-surface-2 px-2.5 text-sm font-medium text-fg-1 transition-colors hover:border-line-strong hover:text-fg-0"
+            >
+              Set up
+            </a>
+          </div>
         }
       />
 

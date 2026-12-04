@@ -27,7 +27,7 @@
  *
  * | scope    | routes | rule |
  * |----------|--------|------|
- * | own      | GET `/objectives/:id` (its own row), GET/PUT `/objectives/:id/memory/file`, GET/POST `/objectives/:id/progress`, GET `/objectives/:id/artifacts[/file]`, POST `/objectives/:id/job-disposition`, POST `/objectives/:id/fanout`, GET/POST `/reviews/:id/criteria` (the AI reviewer's rubric lock) | `:id` = the token's card |
+ * | own      | GET `/objectives/:id` (its own row), GET/PUT `/objectives/:id/memory/file`, GET `/objectives/:id/memory-log/*` + POST `…/memory-log/sql` (read-only event-log search, obj 902183; `…/memory-log/rules`, obj 902190; `…/memory-log/entities/:kind/:key` + `…/digests/:scope/:key`, obj 902186), GET/POST `/objectives/:id/progress`, GET `/objectives/:id/artifacts[/file]`, POST `/objectives/:id/job-disposition`, POST `/objectives/:id/fanout`, GET/POST `/reviews/:id/criteria` (the AI reviewer's rubric lock) | `:id` = the token's card |
  * | create   | POST `/objectives` | every item's `parent_id` / `source_job_id` (when given) = the token's card, `workspace` (when given) = its workspace; the handler fills both in |
  * | pr       | POST `/pr-created` | body `objective_id` = the token's card |
  *
@@ -84,6 +84,11 @@ export const CARD_SESSION_ROUTES: readonly RouteRule[] = [
   // (status / message / output) are deliberately NOT here: a jailed session
   // never reads or steers another card through /api/internal.
   { methods: ['GET'], pattern: new RegExp(`^/objectives/${ID}$`), scope: 'own' },
+  // Read-only event-log search for the worker's OWN card route (obj 902183). The
+  // handler (routes/memory.ts) scopes it to the card's workspace and, by default,
+  // to the card's own events; it never takes a workspace parameter.
+  { methods: ['GET'], pattern: new RegExp(`^/objectives/${ID}/memory-log/(?:search|schema|rules|events/r?\\d{1,15}|calls/r?\\d{1,15}|cards/\\d{1,12}/timeline|entities/(?:person|company|decision|rule|card|pr)/[^/]{1,300}|digests/(?:card|session|call)/[^/]{1,120})$`), scope: 'own' },
+  { methods: ['POST'], pattern: new RegExp(`^/objectives/${ID}/memory-log/sql$`), scope: 'own' },
 ]
 
 const INTERNAL_PREFIX = '/api/internal'

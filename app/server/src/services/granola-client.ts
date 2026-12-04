@@ -14,11 +14,29 @@ export interface GranolaAttendee {
  * the owner said — flattening first and diarizing later is unrecoverable.
  */
 export interface GranolaSegment {
-  /** 'me' when Granola attributes the line to the note owner, else the label. */
+  /**
+   * Granola's label for the line: `speaker.attribution` (a name or a label),
+   * else the older `speaker.diarization_label`, else the audio track (`microphone` /
+   * `speaker`), else 'unknown'.
+   */
   speaker: string
   /** True when this line is the note owner speaking (the voice-profile source). */
   is_owner: boolean
   text: string
+  /** The audio track: 'microphone' = the note owner, 'speaker' = everyone else (obj 902184). */
+  source?: string
+  /** ISO start / end of the line, as Granola sends them (obj 902184). Null when absent. */
+  start_time?: string | null
+  end_time?: string | null
+}
+
+/** The calendar event Granola attached to a note (obj 902184). */
+export interface GranolaCalendarEvent {
+  event_title?: string
+  invitees?: Array<{ email?: string; name?: string }>
+  organiser?: string
+  scheduled_start_time?: string
+  scheduled_end_time?: string
 }
 
 export interface GranolaTranscript {
@@ -31,20 +49,33 @@ export interface GranolaTranscript {
   /** Speaker-attributed lines, in order. Empty when Granola returned no transcript. */
   segments: GranolaSegment[]
   notes_text: string
+  /** The note owner (the person whose microphone track is `microphone`). */
+  owner?: { name: string; email: string } | null
+  /** Link to the note in Granola. Granola keeps no recording, so this is the only link. */
+  web_url?: string | null
+  calendar_event?: GranolaCalendarEvent | null
 }
 
-// Raw shapes from the Granola API
+// Raw shapes from the Granola API. Checked against the live API on 2026-12-04
+// (field names only): each transcript line carries `start_time` / `end_time` as ISO
+// strings and `speaker: { source, attribution }`; the note has `summary_text`, not
+// `summary`. The old field names are still read as fallbacks.
 interface RawTranscriptSegment {
-  speaker?: { source?: string; diarization_label?: string }
+  speaker?: { source?: string; attribution?: string; diarization_label?: string }
   text: string
+  start_time?: string
+  end_time?: string
 }
 
 interface RawNote {
   id: string
   title: string
+  web_url?: string
   owner?: { name?: string; email?: string }
   attendees?: Array<{ name?: string; email?: string }>
+  calendar_event?: GranolaCalendarEvent | null
   summary?: string
+  summary_text?: string
   transcript?: RawTranscriptSegment[]
   created_at?: string
   updated_at?: string
@@ -64,7 +95,7 @@ interface NotesListResponse {
 function getApiKey(explicit?: string): string {
   const key = explicit || process.env.GRANOLA_API_KEY
   if (!key) {
-    throw new Error('GRANOLA_API_KEY is not set — connect Granola on the Content page, or add it to Doppler')
+    throw new Error('GRANOLA_API_KEY is not set — connect Granola on the Content page, or add it in Settings → Secrets')
   }
   return key
 }
@@ -99,8 +130,15 @@ function toSegments(raw: RawTranscriptSegment[] | undefined): GranolaSegment[] {
     .filter(s => typeof s.text === 'string' && s.text.trim())
     .map(s => {
       const source = (s.speaker?.source || '').toLowerCase()
-      const label = s.speaker?.diarization_label || s.speaker?.source || ''
-      return { speaker: label || 'unknown', is_owner: OWNER_SOURCES.has(source), text: s.text.trim() }
+      const label = s.speaker?.attribution || s.speaker?.diarization_label || s.speaker?.source || ''
+      return {
+        speaker: label || 'unknown',
+        is_owner: OWNER_SOURCES.has(source),
+        text: s.text.trim(),
+        source: source || undefined,
+        start_time: typeof s.start_time === 'string' ? s.start_time : null,
+        end_time: typeof s.end_time === 'string' ? s.end_time : null,
+      }
     })
 }
 
@@ -136,7 +174,10 @@ function normalizeNote(raw: RawNote): GranolaTranscript {
     attendees,
     transcript_text: joinTranscript(segments),
     segments,
-    notes_text: raw.summary ?? '',
+    notes_text: raw.summary_text ?? raw.summary ?? '',
+    owner: raw.owner?.email || raw.owner?.name ? { name: raw.owner?.name ?? '', email: raw.owner?.email ?? '' } : null,
+    web_url: typeof raw.web_url === 'string' ? raw.web_url : null,
+    calendar_event: raw.calendar_event && typeof raw.calendar_event === 'object' ? raw.calendar_event : null,
   }
 }
 

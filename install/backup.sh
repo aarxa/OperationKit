@@ -15,6 +15,10 @@
 #                      app runs, then checked with PRAGMA integrity_check
 #   data.tar.gz        the rest of state/data: Claude/Codex seat logins
 #                      (cc-accounts), uploads, branding
+#   memory.tar.gz      state/data/memory: the event-log memory files (one SQLite
+#                      file per workspace / restricted calls / person), each
+#                      copied with SQLite's online backup while the app runs
+#                      (not in data.tar.gz, which would copy them mid-write)
 #   home.tar.gz        state/home: projects, notes, agent memory (not for
 #                      --label pre-update, which only needs what an update can break,
 #                      and not with BACKUP_HOME="offsite" when the run sends off-site:
@@ -142,6 +146,25 @@ snapshot_db() { # DEST — consistent copy of the live database, integrity-check
   fi
 }
 
+snapshot_memory() { # OUT.tar.gz — the event-log memory files (obj 902180), each a consistent copy
+  local out=$1 src=$OK_STATE/data/memory tmp=$OK_STATE/data/.backup-tmp/memory res script=server/src/scripts/db-backup.ts
+  if [ ! -d "$src" ]; then log "  memory: none yet"; return 0; fi
+  if [ "$(docker inspect -f '{{.State.Running}}' command-center 2>/dev/null)" = true ]; then
+    # An image built before the memory log existed has a db-backup.ts without --memory.
+    docker exec command-center grep -q -- '--memory' "/app/$script" 2>/dev/null \
+      || docker cp "$OK_REPO_DIR/app/$script" "command-center:/app/$script" >/dev/null
+    res=$(docker exec command-center tsx "$script" --memory /app/data/memory /app/data/.backup-tmp/memory 2>&1) \
+      || die "memory backup failed: $res"
+    tar_dir "$tmp" "$out"
+    rm -rf --one-file-system "$tmp"; rmdir "$OK_STATE/data/.backup-tmp" 2>/dev/null || true
+    log "  memory: $(jq -r '"\(.files | length) files, \(.bytes) bytes, all integrity ok"' <<<"$res" 2>/dev/null || echo ok)"
+  else
+    # App stopped: the files (with their -wal) are at rest, so a plain archive is consistent.
+    tar_dir "$src" "$out"
+    log "  memory: archived as files (app not running)"
+  fi
+}
+
 tar_dir() { # SRC_DIR OUT.tar.gz [tar options…] — a live folder: files changing
   local src=$1 out=$2 rc=0; shift 2  # mid-read (exit 1) are fine, real errors (2) are not
   tar -C "$src" --warning=no-file-changed --warning=no-file-removed "$@" -czf "$out" . || rc=$?
@@ -180,14 +203,15 @@ do_run() {
     warn "no database at $DB yet (fine for a dry run)"
   fi
   if [ "$DRY_RUN" -eq 1 ]; then
-    log "  [dry-run] would write database, data$([ "$home_how" = archive ] && echo ', home'), secrets and config into $dir"
+    log "  [dry-run] would write database, memory, data$([ "$home_how" = archive ] && echo ', home'), secrets and config into $dir"
     [ "$sends" -eq 0 ] || log "  [dry-run] would send it to $TARGET with restic"
     [ "$home_how" != offsite ] || log "  [dry-run] would send $OK_STATE/home to $TARGET as its own restic snapshot (BACKUP_HOME=offsite)"
     return 0
   fi
   install -d -m 700 "$BACKUPS"; install -d -m 700 "$dir"
   snapshot_db "$dir/command-center.db"
-  tar_dir "$OK_STATE/data" "$dir/data.tar.gz" --exclude='./command-center.db' --exclude='./command-center.db-*' --exclude='./.backup-tmp'
+  snapshot_memory "$dir/memory.tar.gz"
+  tar_dir "$OK_STATE/data" "$dir/data.tar.gz" --exclude='./command-center.db' --exclude='./command-center.db-*' --exclude='./.backup-tmp' --exclude='./memory'
   log "  data (seat logins, uploads, branding): $(du -h "$dir/data.tar.gz" | cut -f1)"
   if [ "$home_how" = archive ]; then
     tar_dir "$OK_STATE/home" "$dir/home.tar.gz"
@@ -274,6 +298,12 @@ do_restore() {
   # A backup taken with the app stopped and no sqlite3 on the host is a file copy
   # (snapshot_db): its newest committed changes are still in the -wal file.
   [ ! -f "$src/command-center.db-wal" ] || install -m 644 "$src/command-center.db-wal" "$DB-wal"
+  # Event-log memory files (obj 902180). An older backup has none here: its
+  # data.tar.gz carried state/data/memory, if there was one, and put it back above.
+  if [ -f "$src/memory.tar.gz" ]; then
+    rm -rf --one-file-system "$OK_STATE/data/memory"; mkdir -p "$OK_STATE/data/memory"
+    tar -C "$OK_STATE/data/memory" -xzf "$src/memory.tar.gz"
+  fi
   tar -C "$OK_SECRETS" -xzf "$src/secrets.tar.gz"; chmod 700 "$OK_SECRETS"; chmod 600 "$OK_SECRETS"/* 2>/dev/null || true
   case "$home_src" in
     archive) install -d -m 777 "$OK_STATE/home"; tar -C "$OK_STATE/home" -xzf "$src/home.tar.gz" ;;
